@@ -204,6 +204,15 @@ class CheckTests(unittest.TestCase):
         for expected in ("구조의 목적", "스펙표를 읽는", "실측을 한 줄로", "세탁방법 칸", "반복됩니다"):
             self.assertIn(expected, joined)
 
+    def test_faux_leather_and_repetition(self):
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["faqs"][0]["a"] = "브라운 컬러의 차분한 가죽 결이 보입니다."
+        spec = dict(SPEC, material="(겉감)폴리에스터100 페이크레더", visual_details=["소매 안쪽 다이아 퀼팅 안감"])
+        self.assertTrue(checks.check_material_naming(normalize_copy(raw), spec))
+        raw["review_lines"] = ["퀼팅 안감 덕분에 팔이 잘 들어가요."] * 4
+        raw["material_desc_lines"] = ["퀼팅 안감이라 좋아요."] * 3
+        self.assertTrue(any("퀼팅" in i for i in checks.check_repetition(normalize_copy(raw), spec)))
+
     def test_unlisted_color(self):
         raw = json.loads(json.dumps(COPY_RAW))
         raw["md_sections"]["choice"] = ["네이비 컬러가 고급스럽습니다."]

@@ -175,7 +175,7 @@ def check_size_tips(copy: Dict[str, Any]) -> List[str]:
 
 
 # ── 사람이 쓴 것처럼 (2026-12-01 MD 지적: '표기되어 있습니다', '따로 된 구조이며, 건조기 사용은 금지입니다') ──
-SPEC_NARRATION = re.compile(r"표기되어|명시되어|명시된|안내되어\s*있|구성되어|적용되어\s*있|케어\s*라벨\s*기준|사진에서도|입력된")
+SPEC_NARRATION = re.compile(r"표기되어|명시되어|명시된|안내된|안내되어\s*있|구성되어|적용되어\s*있|케어\s*라벨\s*기준|사진에서도|입력된")
 INVENTED_MECHANISM = re.compile(r"설계된|설계되어|따로\s*된\s*구조|구조이며")
 MEASURE_VALUE = re.compile(r"(?:어깨단면|어깨|가슴둘레|가슴단면|암홀둘레|암홀|소매길이|소매둘레|소매단둘레|총장|총길이|허리둘레|엉덩이둘레|허벅지둘레|밑단둘레|밑위)\s*[:：]?\s*\d")
 CARE_WORDS = re.compile(r"건조기|손세탁|드라이\s*클리닝|세탁")
@@ -214,12 +214,35 @@ def check_style(copy: Dict[str, Any]) -> List[str]:
     return issues
 
 
-# 자동으로 한 번 더 다듬을 때 기준이 되는 점검(컬러 경고는 코디 색일 수 있어 제외)
+def check_repetition(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
+    """같은 디테일 이야기가 원고 전체에 너무 자주 나오면 알린다(예: 소매 퀼팅 안감 6번). 참고용."""
+    keywords = set()
+    for text in (spec.get("visual_details") or []) + [spec.get("detail_tip", ""), spec.get("material", "")]:
+        keywords.update(w for w in re.findall(r"[가-힣]{2,}", text or "") if w not in GENERIC_WORDS and len(w) >= 2)
+    keywords -= {"안감", "겉감", "몸판", "소매", "아이보리", "브라운", "블랙", "앞", "처리", "질감"}
+    lines = [line for _, line in _located_lines(copy)]
+    issues = []
+    for word in sorted(keywords):
+        count = sum(1 for line in lines if word in line)
+        if count >= 6:
+            issues.append(f"'{word}' 이야기가 원고 전체에 {count}번 나옵니다. 같은 장점은 2~3곳에만 두면 덜 반복돼 보여요.")
+    return issues
+
+
+def check_material_naming(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
+    """페이크레더를 '가죽'으로 부르면 소재를 오인하게 한다."""
+    if re.search(r"페이크|인조|에코\s*레더|PU|폴리", spec.get("material", "")) and "가죽" in all_text(copy):
+        return ["소재가 페이크레더인데 원고에 '가죽'이라는 말이 있습니다. '레더'로 바꿔 주세요."]
+    return []
+
+
+# 자동으로 한 번 더 다듬을 때 기준이 되는 점검(컬러·반복 경고는 참고용이라 제외)
 def auto_fix_issues(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     return (check_counts(copy) + check_measurements(copy, spec) + check_claims(copy, spec)
-            + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy))
+            + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec))
 
 
 def review_copy(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     return (check_counts(copy) + check_measurements(copy, spec) + check_colors(copy, spec) + check_claims(copy, spec)
-            + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy))
+            + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec)
+            + check_repetition(copy, spec))
