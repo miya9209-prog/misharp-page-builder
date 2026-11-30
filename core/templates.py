@@ -296,6 +296,14 @@ def build_subtap_html(spec: Dict[str, Any], material_desc_lines: List[str]) -> s
 # ─────────────────────────────────────────────
 # 최종 원고
 # ─────────────────────────────────────────────
+def render_output(spec: Dict[str, Any], copy: Dict[str, Any]) -> str:
+    """화면 입력값(spec)과 원고(copy)로 최종 TXT를 만든다."""
+    out_spec = dict(spec)
+    out_spec["display_name"] = apply_color_count_to_name(spec.get("product_name", ""), spec.get("color", ""))
+    out_spec["measurement_lines"] = extract_lines_with_digits(spec.get("measurements", ""))
+    return assemble_final_output(out_spec, copy)
+
+
 def assemble_final_output(spec: Dict[str, Any], copy: Dict[str, Any]) -> str:
     display_name = spec.get("display_name") or compact(spec.get("product_name"))
     material_line = compact(spec.get("material"))

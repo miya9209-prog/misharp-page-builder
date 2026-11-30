@@ -1,0 +1,116 @@
+"""원고 자동 점검 (AI 호출 없음). 다운로드를 막지 않고, MD가 볼 '확인할 항목'만 만든다.
+
+예전 빌더처럼 특정 상품에 맞춘 규칙을 쌓지 않는다. 어떤 상품에도 적용되는 것만 둔다:
+개수, 입력에 없는 실측 숫자, 입력에 없는 컬러, 가짜 착용 후기, 브랜드 금지 표현, 근거 없는 기능 주장.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any, Dict, List
+
+from core.templates import MD_KEYS, MD_TITLES, TIP_KEYS, compact, split_colors
+
+TIP_NAMES = {"55": "55", "66": "66", "66half": "66반", "77": "77"}
+
+KNOWN_COLORS = (
+    "블랙", "화이트", "아이보리", "크림", "베이지", "카멜", "브라운", "모카", "초코", "카키", "올리브", "그린", "민트",
+    "네이비", "블루", "소라", "스카이", "차콜", "그레이", "멜란지", "핑크", "로즈", "레드", "와인", "버건디", "퍼플",
+    "라벤더", "옐로우", "머스타드", "오렌지", "코랄", "실버", "골드", "오트밀", "데님",
+)
+BANNED = ("무조건", "최저가", "살 빠지는", "살빠지는", "완벽한", "완벽하게")
+UNSUPPORTED_CLAIMS = ("방수", "항균", "건조기 사용 가능", "건조기 가능", "비침이 전혀", "절대 비치지", "보풀이 전혀", "자체 제작", "자체제작")
+FIRST_PERSON = re.compile(r"입어\s*보니|입었더니|만져\s*보니|착용해\s*보니|저는\s|제가\s|입고\s*나가니")
+MEASURE_LABELS = ("어깨단면", "어깨", "가슴둘레", "가슴단면", "암홀", "소매길이", "소매둘레", "소매단", "총장", "허리둘레",
+                  "허리단면", "엉덩이둘레", "힙둘레", "허벅지둘레", "밑단둘레", "밑위")
+
+
+def all_text(copy: Dict[str, Any]) -> str:
+    parts: List[str] = []
+    parts += copy.get("material_desc_lines", []) + copy.get("recommend_lines", []) + copy.get("review_lines", [])
+    for faq in copy.get("faqs", []):
+        parts += [faq.get("q", ""), faq.get("a", "")]
+    for key in MD_KEYS:
+        parts += copy.get("md_sections", {}).get(key, [])
+    for key in TIP_KEYS:
+        parts += copy.get("size_tips", {}).get(key, [])
+    return " ".join(map(str, parts))
+
+
+def _numbers(text: str) -> set:
+    return {float(n) for n in re.findall(r"(?<![\d.])(\d{2,3}(?:\.\d)?)(?![\d.])", text or "")}
+
+
+def check_counts(copy: Dict[str, Any]) -> List[str]:
+    issues = []
+    expected = {"material_desc_lines": ("소재설명", 3), "recommend_lines": ("추천 문장", 4),
+                "review_lines": ("착용 전 체크 포인트", 4), "faqs": ("FAQ", 4)}
+    for key, (label, n) in expected.items():
+        got = len(copy.get(key, []))
+        if got != n:
+            issues.append(f"{label}이(가) {got}개입니다. {n}개가 필요합니다.")
+    for faq in copy.get("faqs", []):
+        if not compact(faq.get("q")) or not compact(faq.get("a")):
+            issues.append("질문이나 답변이 비어 있는 FAQ가 있습니다.")
+            break
+    for key in MD_KEYS:
+        if not copy.get("md_sections", {}).get(key):
+            issues.append(f"MD원고 {MD_TITLES[key]} 내용이 비어 있습니다.")
+    for key in TIP_KEYS:
+        got = len(copy.get("size_tips", {}).get(key, []))
+        if got != 2:
+            issues.append(f"사이즈팁 {TIP_NAMES[key]}이(가) {got}문장입니다. 2문장이 필요합니다.")
+    for line in copy.get("recommend_lines", []):
+        if not line.endswith("분"):
+            issues.append(f"추천 문장이 '~분'으로 끝나지 않습니다: {line}")
+    return issues
+
+
+def check_measurements(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
+    """실측 이름 뒤에 나온 숫자가 입력 실측에 없으면 알린다."""
+    allowed = _numbers(spec.get("measurements", "")) | _numbers(spec.get("size", "")) | _numbers(spec.get("wear_notes", ""))
+    text = all_text(copy)
+    issues = []
+    pattern = r"(" + "|".join(MEASURE_LABELS) + r")[^\d.。]{0,8}?(\d{2,3}(?:\.\d)?)\s*(?:cm|센티)"
+    for label, value in re.findall(pattern, text):
+        if float(value) not in allowed:
+            issues.append(f"원고의 '{label} {value}cm'가 입력한 실측에 없습니다. 숫자를 확인해 주세요.")
+    return list(dict.fromkeys(issues))
+
+
+def check_colors(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
+    allowed = " ".join(split_colors(spec.get("color", ""))) + " " + compact(spec.get("product_name"))
+    allowed += " " + compact(spec.get("etc")) + " " + compact(spec.get("appeal_points"))
+    text = all_text(copy)
+    extra = [c for c in KNOWN_COLORS if c in text and c not in allowed
+             and not any(c in other and c != other for other in KNOWN_COLORS if other in allowed)]
+    # 코디 제안의 다른 아이템 색(예: '블랙 슬랙스')은 허용되므로 경고 문구를 부드럽게 둔다.
+    return [f"입력 컬러에 없는 색이 나옵니다: {', '.join(extra)} — 상품 컬러로 쓰였는지, 코디 아이템 색인지 확인해 주세요."] if extra else []
+
+
+def check_claims(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
+    text = all_text(copy)
+    evidence = " ".join(str(v) for v in spec.values())
+    issues = [f"금지 표현 '{w}'이(가) 있습니다." for w in BANNED if w in text]
+    issues += [f"입력에 없는 '{w}' 주장이 있습니다. 근거가 있는지 확인해 주세요." for w in UNSUPPORTED_CLAIMS
+               if w in text and w not in evidence]
+    review = " ".join(copy.get("review_lines", []))
+    if FIRST_PERSON.search(review) and not compact(spec.get("wear_notes")):
+        issues.append("실착 메모가 없는데 착용 전 체크 포인트에 1인칭 착용 경험이 있습니다.")
+    if re.search(r"100\s*%", text) and not re.search(r"100\s*%", spec.get("material", "")):
+        issues.append("'100%' 표현이 있습니다(혼용률 외 사용 금지).")
+    return issues
+
+
+def check_spec(spec: Dict[str, Any]) -> List[str]:
+    issues = []
+    if not compact(spec.get("country")):
+        issues.append("제조국이 비어 있습니다. 출력에 '미입력 (확인 필요)'로 표시됩니다.")
+    if not compact(spec.get("material")):
+        issues.append("소재(혼용률)가 비어 있습니다.")
+    if not re.search(r"\d", spec.get("measurements", "")):
+        issues.append("실측사이즈가 비어 있습니다.")
+    return issues
+
+
+def review_copy(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
+    return check_counts(copy) + check_measurements(copy, spec) + check_colors(copy, spec) + check_claims(copy, spec)

@@ -1,0 +1,221 @@
+"""API 키 없이 도는 점검: 문서 읽기, 출력 양식, 자동 점검, AI 응답 처리(가짜 클라이언트), HWP 파일."""
+import io
+import json
+import os
+import struct
+import sys
+import unittest
+import zipfile
+from types import SimpleNamespace
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from core import ai, checks  # noqa: E402
+from core.doc_reader import DocReadError, _hwp_records_text, read_document  # noqa: E402
+from core.exporter import result_to_hwp_bytes, safe_file_stem  # noqa: E402
+from core.templates import (  # noqa: E402
+    DIVIDER_MARKER,
+    apply_color_count_to_name,
+    format_measurement_lines,
+    normalize_copy,
+    render_output,
+)
+
+SPEC = dict(ai.empty_spec(), product_name="보송 라운드 니트", category="니트", color="1 아이보리 2 블랙",
+            material="울6 텐셀45 레이온37 나일론12", country="한국",
+            measurements="F 어깨단면 40 / 가슴둘레 112 / 소매길이 58 / 총장 66")
+
+COPY_RAW = {
+    "material_desc_lines": ["부드러운 촉감입니다.", "은은한 광택이 있습니다.", "구김이 적은 편입니다."],
+    "recommend_lines": ["출근룩 니트를 찾으시는 분", "여유 있는 핏을 원하는 분께", "소재를 중시하시는 분", "코디가 쉬운 옷을 찾는 분."],
+    "review_lines": ["가슴둘레 112cm를 평소 니트와 비교해 보세요.", "총장 66cm를 확인하세요.", "이너 두께를 고려하세요.", "소매 길이를 확인하세요."],
+    "faqs": [{"q": "Q. 부해 보일까요?", "a": "A. 가슴둘레 112cm라 여유가 있습니다."}] * 4,
+    "md_sections": {"choice": ["선택 이유 문단."], "fabric": ["원단 문단."], "fit": ["핏 문단."], "occasion": ["코디 문단."]},
+    "size_tips": {"55": ["a.", "b."], "66": ["c.", "d."], "66half": ["e.", "f."], "77": ["g.", "h."]},
+}
+
+
+class FakeClient:
+    """chat.completions.create 응답을 차례로 돌려준다."""
+
+    def __init__(self, *payloads):
+        self.payloads = list(payloads)
+        self.calls = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kwargs):
+        self.calls.append(kwargs)
+        content = json.dumps(self.payloads.pop(0), ensure_ascii=False)
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content, refusal=None))])
+
+
+class TemplateTests(unittest.TestCase):
+    def test_color_count_name(self):
+        self.assertEqual(apply_color_count_to_name("보송 니트", "1 아이보리 2 블랙"), "보송 니트 (2 color)")
+        self.assertEqual(apply_color_count_to_name("보송 니트 (3 color)", "블랙/네이비"), "보송 니트 (2 color)")
+        self.assertEqual(apply_color_count_to_name("보송 니트 ( color)", ""), "보송 니트")
+
+    def test_normalize_copy(self):
+        copy = normalize_copy(COPY_RAW)
+        self.assertTrue(all(x.endswith("분") for x in copy["recommend_lines"]))
+        self.assertEqual(copy["faqs"][0]["q"], "부해 보일까요?")
+        self.assertEqual(copy["faqs"][0]["a"], "가슴둘레 112cm라 여유가 있습니다.")
+
+    def test_output_layout(self):
+        out = render_output(SPEC, normalize_copy(COPY_RAW))
+        for marker in ("상품명 : 보송 라운드 니트 (2 color)", "제조국 : 한국", "텍스트 소스", "MD원고(상품 설명 소스)",
+                       DIVIDER_MARKER, "✓ 이런 분께 추천해요!", "Q. 부해 보일까요?<br>", "[이 상품을 초이스한 이유입니다.]",
+                       '<div id="Subtap">', "ㅇ66반 (95) 163cm 59kg", "F 어깨단면 40"):
+            self.assertIn(marker, out)
+        self.assertLess(out.index("착용 전 체크 포인트"), out.index(DIVIDER_MARKER))
+        self.assertLess(out.index(DIVIDER_MARKER), out.index("(FAQ)"))
+
+    def test_missing_country_is_visible(self):
+        out = render_output(dict(SPEC, country=""), normalize_copy(COPY_RAW))
+        self.assertIn("제조국 : 미입력 (확인 필요)", out)
+
+    def test_measurement_format(self):
+        html = format_measurement_lines(["S 어깨 38 M 어깨 40 L 어깨 42 단위:cm"])
+        self.assertIn("<br>M 어깨 40", html)
+        self.assertTrue(html.endswith("(단위: cm)"))
+
+
+class DocReaderTests(unittest.TestCase):
+    def test_docx_with_table(self):
+        from docx import Document
+
+        doc = Document()
+        doc.add_paragraph("상품명: 보송 니트")
+        table = doc.add_table(rows=2, cols=3)
+        for c, v in enumerate(["사이즈", "어깨단면", "가슴둘레"]):
+            table.cell(0, c).text = v
+        for c, v in enumerate(["F", "40", "112"]):
+            table.cell(1, c).text = v
+        bio = io.BytesIO()
+        doc.save(bio)
+        text = read_document("spec.docx", bio.getvalue())
+        self.assertIn("상품명: 보송 니트", text)
+        self.assertIn("F | 40 | 112", text)
+
+    def test_hwpx(self):
+        ns = 'xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph"'
+        xml = (f'<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" {ns}>'
+               '<hp:p><hp:run><hp:t>상품명 보송 니트</hp:t></hp:run></hp:p>'
+               '<hp:p><hp:run><hp:tbl><hp:tr><hp:tc><hp:subList><hp:p><hp:run><hp:t>어깨</hp:t></hp:run></hp:p></hp:subList></hp:tc>'
+               '<hp:tc><hp:subList><hp:p><hp:run><hp:t>40</hp:t></hp:run></hp:p></hp:subList></hp:tc></hp:tr></hp:tbl></hp:run></hp:p>'
+               '</hs:sec>')
+        bio = io.BytesIO()
+        with zipfile.ZipFile(bio, "w") as zf:
+            zf.writestr("mimetype", "application/hwp+zip")
+            zf.writestr("Contents/section0.xml", xml)
+        text = read_document("spec.hwpx", bio.getvalue())
+        self.assertIn("상품명 보송 니트", text)
+        self.assertIn("어깨 | 40", text)
+
+    def test_hwp_record_parser(self):
+        def record(tag, payload):
+            return struct.pack("<I", tag | (len(payload) << 20)) + payload
+
+        text = "소재 울6".encode("utf-16-le") + struct.pack("<H", 9) + b"\x00" * 14 + "텐셀45".encode("utf-16-le") + struct.pack("<H", 13)
+        stream = record(66, b"\x00" * 22) + record(67, text) + record(67, "총장 66".encode("utf-16-le"))
+        self.assertEqual(_hwp_records_text(stream), "소재 울6\t텐셀45\n총장 66")
+
+    def test_hwp_extension_with_docx_content(self):
+        """예전 빌더가 내려준 .hwp(실제 Word 데이터)도 읽을 수 있어야 한다."""
+        data = result_to_hwp_bytes("상품명 : 테스트")
+        self.assertIn("상품명 : 테스트", read_document("old_output.hwp", data))
+
+    def test_txt_cp949(self):
+        self.assertEqual(read_document("a.txt", "총장 66".encode("cp949")), "총장 66")
+
+    def test_unsupported(self):
+        with self.assertRaises(DocReadError):
+            read_document("a.xlsx", b"x")
+
+
+class CheckTests(unittest.TestCase):
+    def test_clean_copy_passes(self):
+        self.assertEqual(checks.review_copy(normalize_copy(COPY_RAW), SPEC), [])
+
+    def test_unknown_measurement(self):
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["md_sections"]["fit"] = ["총장 70cm로 엉덩이를 덮습니다."]
+        issues = checks.review_copy(normalize_copy(raw), SPEC)
+        self.assertTrue(any("총장 70cm" in i for i in issues))
+
+    def test_fake_review_and_banned_words(self):
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["review_lines"][0] = "입어보니 완벽한 핏이었어요."
+        issues = " ".join(checks.review_copy(normalize_copy(raw), SPEC))
+        self.assertIn("1인칭", issues)
+        self.assertIn("완벽한", issues)
+
+    def test_counts(self):
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["faqs"] = raw["faqs"][:2]
+        self.assertTrue(any("FAQ" in i for i in checks.review_copy(normalize_copy(raw), SPEC)))
+
+    def test_unlisted_color(self):
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["md_sections"]["choice"] = ["네이비 컬러가 고급스럽습니다."]
+        self.assertTrue(any("네이비" in i for i in checks.review_copy(normalize_copy(raw), SPEC)))
+
+
+class AiTests(unittest.TestCase):
+    def test_read_spec_to_form(self):
+        client = FakeClient({
+            "products": [{
+                "product_name": "보송 니트", "category": "니트", "colors": ["아이보리", "블랙"], "size_text": "",
+                "material": "울6 텐셀45", "material_features": ["부드러움", "구김 적음"], "country": "한국",
+                "measurements": [{"size_label": "F", "items": [{"name": "어깨단면", "value": "40"}, {"name": "총장", "value": "66"}]}],
+                "details": ["라운드넥"], "fit": "박스핏", "appeal_points": ["출근룩"], "washing": "", "wear_notes": "", "etc": "",
+            }],
+            "visual_details": ["라운드넥", "소매 끝 립 조직"], "photo_match_note": "",
+        })
+        result = ai.read_spec(client, "gpt-4o", "문서", ["data:image/jpeg;base64,AAA"])
+        spec = result["products"][0]
+        self.assertEqual(spec["color"], "1 아이보리 2 블랙")
+        self.assertEqual(spec["measurements"], "F 어깨단면 40 / 총장 66")
+        self.assertEqual(spec["material_desc"], "부드러움, 구김 적음")
+        self.assertTrue(spec["size"] and spec["washing"])  # 빈 값은 기본 문구
+        self.assertEqual(spec["visual_details"], ["라운드넥", "소매 끝 립 조직"])
+        sent = client.calls[0]
+        self.assertEqual(sent["response_format"]["type"], "json_schema")
+        self.assertEqual(sent["messages"][1]["content"][1]["type"], "image_url")
+
+    def test_generate_trims_and_normalizes(self):
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["recommend_lines"].append("다섯 번째 분")
+        client = FakeClient(raw)
+        copy = ai.generate_copy(client, "gpt-4o", SPEC, "")
+        self.assertEqual(len(copy["recommend_lines"]), 4)
+        prompt = client.calls[0]["messages"][1]["content"]
+        self.assertIn("가슴둘레 112", prompt)
+        self.assertIn("실착 메모", prompt)
+
+    def test_rewrite_part(self):
+        copy = normalize_copy(COPY_RAW)
+        client = FakeClient({"value": ["새 선택 이유 문단입니다."]})
+        new = ai.rewrite_part(client, "gpt-4o", SPEC, copy, "md_sections.choice", "더 짧게")
+        self.assertEqual(new["md_sections"]["choice"], ["새 선택 이유 문단입니다."])
+        self.assertEqual(new["md_sections"]["fit"], copy["md_sections"]["fit"])
+
+    def test_gpt5_without_temperature(self):
+        client = FakeClient({"names": ["보송 라운드 니트"]})
+        ai.suggest_names(client, "gpt-5", "니트")
+        self.assertNotIn("temperature", client.calls[0])
+
+
+class ExportTests(unittest.TestCase):
+    def test_hwp_bytes_has_blue_divider(self):
+        data = result_to_hwp_bytes("위\n" + DIVIDER_MARKER + "\n아래")
+        xml = zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml").decode("utf-8")
+        self.assertIn("2F6DF6", xml)
+        self.assertIn("돋움", xml)
+
+    def test_file_stem(self):
+        self.assertEqual(safe_file_stem('보송 니트 (2 color)/"'), "보송_니트_(2_color)")
+
+
+if __name__ == "__main__":
+    unittest.main()

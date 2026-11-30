@@ -34,7 +34,7 @@ def _supports_temperature(model: str) -> bool:
 def _friendly(exc: Exception) -> LLMError:
     import openai
 
-    log.exception("OpenAI 호출 실패")
+    log.error("OpenAI 호출 실패: %s", type(exc).__name__, exc_info=exc)
     if isinstance(exc, openai.AuthenticationError):
         return LLMError("OpenAI 키가 올바르지 않습니다. Streamlit 앱 Settings → Secrets의 OPENAI_API_KEY 값을 확인해 주세요.")
     if isinstance(exc, openai.PermissionDeniedError):
