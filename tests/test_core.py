@@ -214,6 +214,11 @@ class AiTests(unittest.TestCase):
         client = FakeClient({"names": ["보송 라운드 니트"]})
         ai.suggest_names(client, "gpt-5", "니트")
         self.assertNotIn("temperature", client.calls[0])
+        self.assertEqual(client.calls[0]["reasoning_effort"], "low")
+        self.assertNotIn("reasoning_effort", FakeClient({"names": []}).calls)  # gpt-4 계열에는 보내지 않음
+        client4 = FakeClient({"names": ["x"]})
+        ai.suggest_names(client4, "gpt-4.1", "니트")
+        self.assertNotIn("reasoning_effort", client4.calls[0])
 
 
 class ExportTests(unittest.TestCase):

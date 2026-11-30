@@ -62,6 +62,7 @@ def call_json(
     schema_name: str,
     images: Optional[List[str]] = None,
     temperature: float = 0.4,
+    effort: str = "low",
     retries: int = 2,
 ) -> Dict[str, Any]:
     """구조화 출력으로 JSON 객체 하나를 받는다. images는 data URL 목록."""
@@ -82,6 +83,9 @@ def call_json(
     )
     if _supports_temperature(model):
         kwargs["temperature"] = temperature
+    elif model.startswith("gpt-5"):
+        # 기본(medium)은 원고 1건에 2분 이상 걸려 실무에 느리다. 생각 시간을 줄인다.
+        kwargs["reasoning_effort"] = effort
 
     last_exc: Optional[Exception] = None
     for attempt in range(retries + 1):

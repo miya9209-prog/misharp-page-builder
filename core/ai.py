@@ -95,6 +95,7 @@ def read_spec(client, model: str, doc_text: str, photo_urls: List[str]) -> Dict[
         schema_name="product_specs",
         images=photo_urls or None,
         temperature=0.1,
+        effort="minimal",
     )
     visual = result.get("visual_details") or []
     products = [product_to_spec(p, visual) for p in result.get("products") or []]
@@ -108,7 +109,7 @@ def read_visual_details(client, model: str, photo_urls: List[str]) -> List[str]:
         return []
     result = call_json(
         client, model=model, system=prompts.VISUAL_SYSTEM, user_text="상품 사진입니다.",
-        schema=schemas.VISUAL_SCHEMA, schema_name="visual_details", images=photo_urls, temperature=0.1,
+        schema=schemas.VISUAL_SCHEMA, schema_name="visual_details", images=photo_urls, temperature=0.1, effort="minimal",
     )
     return [compact(x) for x in result.get("visual_details") or [] if compact(x)][:6]
 
