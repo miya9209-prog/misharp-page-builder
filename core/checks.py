@@ -26,7 +26,7 @@ BANNED = ("무조건", "최저가", "살 빠지는", "살빠지는", "완벽한"
 UNSUPPORTED_CLAIMS = ("방수", "항균", "건조기 사용 가능", "건조기 가능", "비침이 전혀", "절대 비치지", "보풀이 전혀", "자체 제작", "자체제작")
 FIRST_PERSON = re.compile(r"입어\s*보니|입었더니|만져\s*보니|착용해\s*보니|저는\s|제가\s|입고\s*나가니")
 MEASURE_LABELS = ("어깨단면", "어깨", "가슴둘레", "가슴단면", "암홀", "소매길이", "소매둘레", "소매단", "총장", "허리둘레",
-                  "허리단면", "엉덩이둘레", "힙둘레", "허벅지둘레", "밑단둘레", "밑위")
+                  "허리단면", "엉덩이둘레", "힙둘레", "허벅지둘레", "밑단둘레", "밑위", "총길이")
 
 
 def all_text(copy: Dict[str, Any]) -> str:
@@ -174,6 +174,52 @@ def check_size_tips(copy: Dict[str, Any]) -> List[str]:
     return issues
 
 
+# ── 사람이 쓴 것처럼 (2026-12-01 MD 지적: '표기되어 있습니다', '따로 된 구조이며, 건조기 사용은 금지입니다') ──
+SPEC_NARRATION = re.compile(r"표기되어|명시되어|명시된|안내되어\s*있|구성되어\s*있|적용되어\s*있|케어\s*라벨\s*기준|사진에서도|입력된")
+INVENTED_MECHANISM = re.compile(r"설계된|설계되어|따로\s*된\s*구조|구조이며")
+MEASURE_VALUE = re.compile(r"(?:어깨단면|어깨|가슴둘레|가슴단면|암홀둘레|암홀|소매길이|소매둘레|소매단둘레|총장|총길이|허리둘레|엉덩이둘레|허벅지둘레|밑단둘레|밑위)\s*[:：]?\s*\d")
+CARE_WORDS = re.compile(r"건조기|손세탁|드라이\s*클리닝|세탁")
+
+
+def _located_lines(copy: Dict[str, Any]) -> List[tuple]:
+    """(위치 이름, 문장) 목록."""
+    out = [("소재설명", x) for x in copy.get("material_desc_lines", [])]
+    out += [("추천", x) for x in copy.get("recommend_lines", [])]
+    out += [("체크 포인트", x) for x in copy.get("review_lines", [])]
+    for faq in copy.get("faqs", []):
+        out += [("FAQ", faq.get("q", "")), ("FAQ", faq.get("a", ""))]
+    for key in MD_KEYS:
+        out += [(f"MD원고 {MD_TITLES[key]}", x) for x in copy.get("md_sections", {}).get(key, [])]
+    for key in TIP_KEYS:
+        out += [(f"사이즈팁 {TIP_NAMES[key]}", x) for x in copy.get("size_tips", {}).get(key, [])]
+    return out
+
+
+def check_style(copy: Dict[str, Any]) -> List[str]:
+    issues = []
+    care_places = []
+    for where, line in _located_lines(copy):
+        if SPEC_NARRATION.search(line):
+            issues.append(f"{where}: 스펙표를 읽는 말투입니다(MD의 말로 바꿔 주세요) — {line}")
+        if INVENTED_MECHANISM.search(line):
+            issues.append(f"{where}: 구조의 목적을 지어낸 표현입니다 — {line}")
+        if len(MEASURE_VALUE.findall(line)) >= 4:
+            issues.append(f"{where}: 실측을 한 줄로 나열했습니다(핵심 2~3개만 의미와 함께) — {line}")
+        if CARE_WORDS.search(line):
+            care_places.append(where)
+            if where.startswith(("소재설명", "MD원고")):
+                issues.append(f"{where}: 세탁 정보는 세탁방법 칸에 따로 나갑니다. 원고에서는 빼 주세요 — {line}")
+    if len(set(care_places)) > 1 or len(care_places) > 2:
+        issues.append(f"세탁 이야기가 {len(care_places)}번 반복됩니다({', '.join(dict.fromkeys(care_places))}). 한 곳에만 두세요.")
+    return issues
+
+
+# 자동으로 한 번 더 다듬을 때 기준이 되는 점검(컬러 경고는 코디 색일 수 있어 제외)
+def auto_fix_issues(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
+    return (check_counts(copy) + check_measurements(copy, spec) + check_claims(copy, spec)
+            + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy))
+
+
 def review_copy(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     return (check_counts(copy) + check_measurements(copy, spec) + check_colors(copy, spec) + check_claims(copy, spec)
-            + check_recommend(copy, spec) + check_size_tips(copy))
+            + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy))

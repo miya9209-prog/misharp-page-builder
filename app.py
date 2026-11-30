@@ -305,9 +305,9 @@ if st.button("원고 만들기" if SS.copy is None else "원고 처음부터 다
         if photos and not work_spec["visual_details"] and SS.visual_photo_ids != photo_ids:
             work_spec["visual_details"] = ai.read_visual_details(client, model(), photo_urls(photos[:MAX_PHOTOS]))
             SS.visual_photo_ids = photo_ids
-        return work_spec, ai.generate_copy(client, model(), work_spec, additional)
+        return work_spec, ai.generate_reviewed(client, model(), work_spec, additional)
 
-    result = run_ai("원고를 쓰는 중입니다... (30~60초)", _generate)
+    result = run_ai("원고를 쓰고 자동 점검 후 다듬는 중입니다... (40초~1분 30초)", _generate)
     if result:
         work_spec, new_copy = result
         if work_spec["visual_details"] != spec["visual_details"]:

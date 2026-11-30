@@ -167,6 +167,21 @@ def generate_copy(client, model: str, spec: Dict[str, Any], additional_request: 
     return trim_copy(normalize_copy(raw))
 
 
+def generate_reviewed(client, model: str, spec: Dict[str, Any], additional_request: str = "") -> Dict[str, Any]:
+    """원고를 쓰고, 자동 점검에 걸리면 한 번만 다듬는다. 다듬은 결과가 더 나을 때만 바꾼다."""
+    from core import checks
+
+    copy = generate_copy(client, model, spec, additional_request)
+    issues = checks.auto_fix_issues(copy, spec)
+    if not issues:
+        return copy
+    try:
+        fixed = fix_issues(client, model, spec, copy, issues)
+    except Exception:  # 다듬기 실패는 원고를 버릴 이유가 아니다
+        return copy
+    return fixed if len(checks.auto_fix_issues(fixed, spec)) < len(issues) else copy
+
+
 def copy_to_raw(copy: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "material_desc_lines": copy["material_desc_lines"],

@@ -193,6 +193,17 @@ class CheckTests(unittest.TestCase):
         spec = dict(SPEC, visual_details=["아이보리 퍼 카라"])
         self.assertFalse(any("아이보리" in i for i in checks.check_colors(normalize_copy(raw), spec)))
 
+    def test_human_style_rules(self):
+        """MD가 어색하다고 지적한 문장 유형."""
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["material_desc_lines"][2] = "소매는 2온스 퀼팅 안감으로 팔 움직임에 맞는 따로 된 구조이며, 건조기 사용은 금지입니다."
+        raw["md_sections"]["fabric"] = ["세탁방법은 건조기 사용 금지로 표기되어 있습니다."]
+        raw["md_sections"]["fit"] = ["실측은 어깨단면 40, 가슴둘레 112, 소매길이 58, 총장 66입니다."]
+        raw["faqs"][0] = {"q": "관리가 까다롭나요?", "a": "건조기 사용 금지입니다."}
+        joined = " ".join(checks.check_style(normalize_copy(raw)))
+        for expected in ("구조의 목적", "스펙표를 읽는", "실측을 한 줄로", "세탁방법 칸", "반복됩니다"):
+            self.assertIn(expected, joined)
+
     def test_unlisted_color(self):
         raw = json.loads(json.dumps(COPY_RAW))
         raw["md_sections"]["choice"] = ["네이비 컬러가 고급스럽습니다."]
@@ -259,6 +270,17 @@ class AiTests(unittest.TestCase):
         self.assertEqual(copy["size_tips"]["55"], ["어깨가 여유 있어요.", "기장은 엉덩이 윗선입니다."])
         self.assertEqual(len(copy["md_sections"]["choice"]), 2)
         self.assertNotIn("writer_notes", copy)
+
+    def test_generate_reviewed_fixes_once(self):
+        bad = json.loads(json.dumps(COPY_RAW))
+        bad["md_sections"]["fabric"] = ["세탁방법은 드라이클리닝으로 표기되어 있습니다."]
+        client = FakeClient(bad, json.loads(json.dumps(COPY_RAW)))
+        copy = ai.generate_reviewed(client, "gpt-5", SPEC, "")
+        self.assertEqual(len(client.calls), 2)
+        self.assertEqual(copy["md_sections"]["fabric"], ["원단 문단."])
+        clean_client = FakeClient(json.loads(json.dumps(COPY_RAW)))
+        ai.generate_reviewed(clean_client, "gpt-5", SPEC, "")
+        self.assertEqual(len(clean_client.calls), 1)  # 문제없으면 다듬기 호출 없음
 
     def test_rewrite_part(self):
         copy = normalize_copy(COPY_RAW)
