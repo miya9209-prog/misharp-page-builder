@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy as _copy
 import json
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from core import prompts, schemas
@@ -61,6 +62,14 @@ def measurement_text(rows: List[Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+_TEMPLATE_LABELS = re.compile(r"○\s*포인트\s*코멘트|^\s*(?:상품명|소재설명|소재|컬러|사이즈|제조국)\s*[:：]?\s*$")
+
+
+def _strip_template_labels(text: str) -> str:
+    """스펙 문서 양식의 칸 제목('○ 포인트 코멘트' 등)이 기타 특징에 섞이지 않게 한다."""
+    return compact(_TEMPLATE_LABELS.sub("", text or "")).strip(" -/·,")
+
+
 def product_to_spec(product: Dict[str, Any], visual_details: List[str]) -> Dict[str, Any]:
     spec = empty_spec()
     colors = [compact(c) for c in product.get("colors") or [] if compact(c)]
@@ -77,20 +86,20 @@ def product_to_spec(product: Dict[str, Any], visual_details: List[str]) -> Dict[
         fit=compact(product.get("fit")),
         appeal_points=", ".join(compact(x) for x in product.get("appeal_points") or [] if compact(x)),
         wear_notes=compact(product.get("wear_notes")),
-        etc=compact(product.get("etc")),
+        etc=_strip_template_labels(compact(product.get("etc"))),
         washing=compact(product.get("washing")) or DEFAULT_WASHING,
         visual_details=[compact(x) for x in visual_details or [] if compact(x)][:10],
     )
     return spec
 
 
-def read_spec(client, model: str, doc_text: str, photo_urls: List[str]) -> Dict[str, Any]:
+def read_spec(client, model: str, doc_text: str, photo_urls: List[str], filename: str = "") -> Dict[str, Any]:
     """문서 텍스트와 사진으로 상품 정보를 정리한다. 반환: {products:[spec...], visual_details, photo_match_note}"""
     result = call_json(
         client,
         model=model,
         system=prompts.EXTRACT_SYSTEM,
-        user_text=prompts.extract_user_text(doc_text, bool(photo_urls)),
+        user_text=prompts.extract_user_text(doc_text, bool(photo_urls), filename),
         schema=schemas.EXTRACTION_SCHEMA,
         schema_name="product_specs",
         images=photo_urls or None,
@@ -220,9 +229,13 @@ def fix_issues(client, model: str, spec: Dict[str, Any], copy: Dict[str, Any], i
 # 3. 상품명 제안
 # ─────────────────────────────────────────────
 def naming_features(spec: Dict[str, Any]) -> str:
-    parts = [spec.get(k, "") for k in ("category", "detail_tip", "fit", "material_desc", "appeal_points")]
+    from core.templates import count_colors
+
+    parts = [spec.get(k, "") for k in ("category", "material", "detail_tip", "fit", "material_desc", "appeal_points")]
     parts += spec.get("visual_details") or []
-    return ", ".join(compact(p) for p in parts if compact(p))
+    text = ", ".join(compact(p) for p in parts if compact(p))
+    colors = count_colors(spec.get("color", ""))
+    return text + (f" / 컬러 {colors}개(상품명에 색 이름 넣지 말 것)" if colors > 1 else "")
 
 
 def suggest_names(client, model: str, features: str) -> List[str]:

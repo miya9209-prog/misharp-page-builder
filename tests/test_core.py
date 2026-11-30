@@ -186,6 +186,13 @@ class CheckTests(unittest.TestCase):
         self.assertIn("회피", joined)
         self.assertFalse(any("사이즈팁 77" in i for i in issues))
 
+    def test_visual_detail_color_is_ok(self):
+        """상품 컬러는 브라운/블랙이어도 사진 특징의 '아이보리 퍼 카라'는 컬러 오류가 아니다."""
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["md_sections"]["choice"] = ["아이보리 퍼 카라가 얼굴을 부드럽게 밝혀 줍니다."]
+        spec = dict(SPEC, visual_details=["아이보리 퍼 카라"])
+        self.assertFalse(any("아이보리" in i for i in checks.check_colors(normalize_copy(raw), spec)))
+
     def test_unlisted_color(self):
         raw = json.loads(json.dumps(COPY_RAW))
         raw["md_sections"]["choice"] = ["네이비 컬러가 고급스럽습니다."]
@@ -193,6 +200,12 @@ class CheckTests(unittest.TestCase):
 
 
 class AiTests(unittest.TestCase):
+    PRODUCT = {
+        "product_name": "", "category": "자켓", "colors": ["브라운", "블랙"], "size_text": "", "material": "페이크레더",
+        "material_features": [], "country": "한국", "measurements": [], "details": [], "fit": "", "appeal_points": [],
+        "washing": "", "wear_notes": "", "etc": "",
+    }
+
     def test_read_spec_to_form(self):
         client = FakeClient({
             "products": [{
@@ -213,6 +226,19 @@ class AiTests(unittest.TestCase):
         sent = client.calls[0]
         self.assertEqual(sent["response_format"]["type"], "json_schema")
         self.assertEqual(sent["messages"][1]["content"][1]["type"], "image_url")
+
+    def test_read_spec_filename_hint_and_template_labels(self):
+        product = json.loads(json.dumps(AiTests.PRODUCT))
+        product["etc"] = "○ 포인트 코멘트"
+        client = FakeClient({"products": [product], "visual_details": [], "photo_match_note": ""})
+        spec = ai.read_spec(client, "gpt-5", "문서", [], "카라퍼점퍼자켓.hwp")["products"][0]
+        self.assertEqual(spec["etc"], "")
+        self.assertIn("카라퍼점퍼자켓.hwp", client.calls[0]["messages"][1]["content"])
+
+    def test_naming_features_multi_color(self):
+        features = ai.naming_features(dict(SPEC, material="(겉감)폴리에스터100 페이크레더"))
+        self.assertIn("페이크레더", features)
+        self.assertIn("색 이름 넣지 말 것", features)
 
     def test_generate_trims_and_normalizes(self):
         raw = json.loads(json.dumps(COPY_RAW))

@@ -85,6 +85,7 @@ def check_measurements(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
 def check_colors(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     allowed = " ".join(split_colors(spec.get("color", ""))) + " " + compact(spec.get("product_name"))
     allowed += " " + compact(spec.get("etc")) + " " + compact(spec.get("appeal_points"))
+    allowed += " " + " ".join(spec.get("visual_details") or []) + " " + compact(spec.get("detail_tip"))  # 예: 아이보리 퍼 카라
     text = all_text(copy)
     # 코디 아이템 색('블랙 슬랙스', '화이트 티')은 상품 컬러가 아니므로 제외한다.
     item = r"\s*(?:" + "|".join(COORD_ITEMS) + r")"

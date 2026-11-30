@@ -218,7 +218,7 @@ if st.button("자료 읽기 → 상품 정보 채우기", type="primary", width=
     urls = photo_urls(photos[:MAX_PHOTOS] if photos else [])
 
     def _read(client):
-        found = ai.read_spec(client, model(), doc_text, urls)
+        found = ai.read_spec(client, model(), doc_text, urls, doc_file.name if doc_file else "")
         first = found["products"][0]
         # 스펙 문서에 상품명이 비어 있는 경우가 많다(예: '/ 상품명 : (2 color)'). 바로 이름 후보를 띄운다.
         found["names"] = [] if first.get("product_name") else ai.suggest_names(client, model(), ai.naming_features(first))
