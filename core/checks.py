@@ -110,6 +110,8 @@ def check_claims(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
 
 def check_spec(spec: Dict[str, Any]) -> List[str]:
     issues = []
+    if not compact(spec.get("product_name")):
+        issues.append("상품명이 비어 있습니다. '상품명 제안 받기'에서 고르거나 직접 입력해 주세요(비워 두면 출력에 컬러 수만 표시).")
     if not compact(spec.get("country")):
         issues.append("제조국이 비어 있습니다. 출력에 '미입력 (확인 필요)'로 표시됩니다.")
     if not compact(spec.get("material")):
@@ -119,5 +121,58 @@ def check_spec(spec: Dict[str, Any]) -> List[str]:
     return issues
 
 
+# ── MD 실무자 기준 (2026-12-01 '원고 문제점 예시') ─────────────
+GENERIC_WORDS = {
+    "찾으시는", "원하시는", "선호하시는", "중요하게", "생각하시는", "좋아하시는", "필요하신", "스타일", "디자인", "데일리", "편안한",
+    "편안하게", "여유", "여유로운", "사이즈", "추천", "여성", "여성스러운", "부드러운", "실용적인", "고급스러운", "세련된", "자연스러운",
+    "깔끔한", "단정한", "느낌", "아이템", "제품", "상품", "착용", "활용", "다양한", "코디", "분위기", "가볍게", "있는", "없는",
+}
+_JOSA = re.compile(r"(으로|에서|에도|처럼|까지|이나|부터|을|를|이|가|의|에|로|와|과|도|은|는)$")
+TIP_SIZE_START = re.compile(r"^\s*(?:55|66반|66|77)\s*(?:사이즈|체형|분)|사이즈\s*(?:분들|의 경우|에게|라면|는)")
+TIP_EVASION = re.compile(r"실측\s*(?:을|를)?\s*확인(?:을|해)?\s*(?:권|해\s*주)|체형에\s*따라\s*(?:달라|다를)")
+
+
+def _words(text: str) -> List[str]:
+    out = []
+    for w in re.findall(r"[가-힣A-Za-z]{2,}", text or ""):
+        w = _JOSA.sub("", w)
+        if len(w) >= 2 and w not in GENERIC_WORDS:
+            out.append(w)
+    return out
+
+
+def check_recommend(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
+    """추천 문장마다 이 상품을 가리키는 말(소재·카테고리·디테일·사진 외관)이 있는지 본다."""
+    fields = ("product_name", "category", "color", "material", "material_desc", "detail_tip", "fit", "appeal_points",
+              "wear_notes", "etc")
+    product_text = " ".join(compact(spec.get(k)) for k in fields) + " " + " ".join(spec.get("visual_details") or [])
+    vocab = set(_words(product_text))
+    issues = []
+    for line in copy.get("recommend_lines", []):
+        specific = any(w in product_text for w in _words(line)) or any(v in line for v in vocab)
+        if not specific:
+            issues.append(f"추천 문장에 이 상품만의 단어(소재·디테일 등)가 없습니다: {line}")
+        # '70%', '118cm', 혼용률 표기 '울6 텐셀45'
+        if re.search(r"\d+\s*(?:%|cm)|[가-힣]{2,}\d{1,3}(?=[\s,의]|$)", line):
+            issues.append(f"추천 문장에 스펙 숫자가 그대로 들어갔습니다(고객 경험으로 풀어 써 주세요): {line}")
+    return issues
+
+
+def check_size_tips(copy: Dict[str, Any]) -> List[str]:
+    """사이즈팁: cm·실측 나열, 사이즈 이름 반복, 회피 문장은 MD가 매번 지우는 문장이다."""
+    issues = []
+    for key in TIP_KEYS:
+        name = TIP_NAMES[key]
+        for line in copy.get("size_tips", {}).get(key, []):
+            if re.search(r"\d+(?:\.\d)?\s*cm", line) or any(label in line for label in MEASURE_LABELS if len(label) > 2):
+                issues.append(f"사이즈팁 {name}: cm·실측 항목 대신 착용 모습으로 써 주세요 — {line}")
+            if TIP_SIZE_START.search(line):
+                issues.append(f"사이즈팁 {name}: 사이즈 이름을 다시 부르지 마세요 — {line}")
+            if TIP_EVASION.search(line):
+                issues.append(f"사이즈팁 {name}: '실측 확인을 권합니다' 같은 회피 문장입니다 — {line}")
+    return issues
+
+
 def review_copy(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
-    return check_counts(copy) + check_measurements(copy, spec) + check_colors(copy, spec) + check_claims(copy, spec)
+    return (check_counts(copy) + check_measurements(copy, spec) + check_colors(copy, spec) + check_claims(copy, spec)
+            + check_recommend(copy, spec) + check_size_tips(copy))

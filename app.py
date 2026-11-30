@@ -51,6 +51,7 @@ API_KEY = _secret("OPENAI_API_KEY")
 MODEL = ai.resolve_model(_secret("OPENAI_MODEL"))
 
 
+MAX_PHOTOS = 10  # 디테일 컷(소매 안감, 포켓 등)까지 보도록
 MODEL_OPTIONS = ["gpt-5", "gpt-4.1", "gpt-5-mini", "gpt-4o"]
 
 
@@ -198,10 +199,10 @@ with up_l:
         pasted = st.text_area("스펙 내용", height=160, key=f"doc_text_{nonce}", label_visibility="collapsed",
                               placeholder="상품명, 컬러, 소재 혼용률, 실측, 특징 등을 붙여 넣으세요.")
 with up_r:
-    photos = st.file_uploader("상품 사진 (여러 장 가능, 최대 6장 사용)", type=["jpg", "jpeg", "png", "webp"],
+    photos = st.file_uploader("상품 사진 (여러 장 가능, 최대 10장 사용)", type=["jpg", "jpeg", "png", "webp"],
                               accept_multiple_files=True, key=f"photos_{nonce}")
     if photos:
-        st.image([p.getvalue() for p in photos[:6]], width=90)
+        st.image([p.getvalue() for p in photos[:MAX_PHOTOS]], width=90)
 
 if st.button("자료 읽기 → 상품 정보 채우기", type="primary", width="stretch",
              disabled=not (doc_file or (pasted or "").strip() or photos)):
@@ -214,15 +215,25 @@ if st.button("자료 읽기 → 상품 정보 채우기", type="primary", width=
     except DocReadError as exc:
         st.error(str(exc))
         st.stop()
-    urls = photo_urls(photos[:6] if photos else [])
-    result = run_ai("문서와 사진을 읽는 중입니다... (20~40초)", lambda c: ai.read_spec(c, model(), doc_text, urls))
+    urls = photo_urls(photos[:MAX_PHOTOS] if photos else [])
+
+    def _read(client):
+        found = ai.read_spec(client, model(), doc_text, urls)
+        first = found["products"][0]
+        # 스펙 문서에 상품명이 비어 있는 경우가 많다(예: '/ 상품명 : (2 color)'). 바로 이름 후보를 띄운다.
+        found["names"] = [] if first.get("product_name") else ai.suggest_names(client, model(), ai.naming_features(first))
+        return found
+
+    result = run_ai("문서와 사진을 읽는 중입니다... (20~40초)", _read)
     if result:
+        SS.names = result["names"] or SS.names
         SS.products = result["products"]
         SS.photo_note = result["photo_match_note"]
-        SS.visual_photo_ids = tuple(p.file_id for p in photos[:6]) if photos else None
+        SS.visual_photo_ids = tuple(p.file_id for p in photos[:MAX_PHOTOS]) if photos else None
         SS.pending_spec = SS.products[0]
         flash("success", f"상품 정보를 채웠습니다. 아래 ② 내용을 확인하고 틀린 부분을 고쳐 주세요."
-              + (f" (문서에서 상품 {len(SS.products)}개를 찾았습니다)" if len(SS.products) > 1 else ""))
+              + (f" (문서에서 상품 {len(SS.products)}개를 찾았습니다)" if len(SS.products) > 1 else "")
+              + (" 문서에 상품명이 없어 이름 후보 20개를 만들어 두었습니다." if result["names"] else ""))
         st.rerun()
 
 if len(SS.products) > 1:
@@ -267,8 +278,8 @@ display_name = apply_color_count_to_name(spec["product_name"], spec["color"])
 if display_name:
     st.caption(f"출력 상품명: **{display_name}**")
 
-with st.expander("상품명 제안 받기 (20개)"):
-    features = st.text_area("상품 주요 특징", value=ai.naming_features(spec), height=80, key="naming_features")
+with st.expander("상품명 제안 받기 (20개)", expanded=bool(SS.names) and not spec["product_name"].strip()):
+    features = st.text_area("상품 주요 특징", value=ai.naming_features(spec), height=80)
     if st.button("상품명 제안"):
         names = run_ai("상품명을 만드는 중입니다...", lambda c: ai.suggest_names(c, model(), features))
         if names:
@@ -287,12 +298,12 @@ if spec_issues:
     st.warning("확인해 주세요: " + " / ".join(spec_issues))
 
 if st.button("원고 만들기" if SS.copy is None else "원고 처음부터 다시 만들기", type="primary",
-             width="stretch", disabled=not spec["product_name"].strip()):
+             width="stretch"):
     def _generate(client):
         work_spec = dict(spec)
-        photo_ids = tuple(p.file_id for p in photos[:6]) if photos else None
+        photo_ids = tuple(p.file_id for p in photos[:MAX_PHOTOS]) if photos else None
         if photos and not work_spec["visual_details"] and SS.visual_photo_ids != photo_ids:
-            work_spec["visual_details"] = ai.read_visual_details(client, model(), photo_urls(photos[:6]))
+            work_spec["visual_details"] = ai.read_visual_details(client, model(), photo_urls(photos[:MAX_PHOTOS]))
             SS.visual_photo_ids = photo_ids
         return work_spec, ai.generate_copy(client, model(), work_spec, additional)
 
@@ -304,9 +315,6 @@ if st.button("원고 만들기" if SS.copy is None else "원고 처음부터 다
         SS.pending_copy = new_copy
         flash("success", "원고를 만들었습니다. ③에서 확인하고 필요한 부분만 고쳐 주세요.")
         st.rerun()
-
-if not spec["product_name"].strip():
-    st.caption("상품명을 입력하면 원고를 만들 수 있습니다.")
 
 # ③ 원고 확인·수정 ───────────────────────────────
 if SS.copy is not None:

@@ -79,9 +79,10 @@ def apply_color_count_to_name(product_name: str, color_text: str) -> str:
     name = compact(product_name)
     name = re.sub(r"\(\s*\d*\s*color\s*\)", "", name, flags=re.I).strip()
     count = count_colors(color_text)
+    suffix = f"({count} color)" if count > 0 else ""
     if not name:
-        return ""
-    return f"{name} ({count} color)" if count > 0 else name
+        return suffix  # 스펙 문서 양식처럼 상품명 자리를 비워 두고 컬러 수만 표시
+    return f"{name} {suffix}".strip()
 
 
 def extract_lines_with_digits(text: str) -> List[str]:

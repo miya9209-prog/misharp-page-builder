@@ -79,7 +79,7 @@ def product_to_spec(product: Dict[str, Any], visual_details: List[str]) -> Dict[
         wear_notes=compact(product.get("wear_notes")),
         etc=compact(product.get("etc")),
         washing=compact(product.get("washing")) or DEFAULT_WASHING,
-        visual_details=[compact(x) for x in visual_details or [] if compact(x)][:6],
+        visual_details=[compact(x) for x in visual_details or [] if compact(x)][:10],
     )
     return spec
 
@@ -111,7 +111,7 @@ def read_visual_details(client, model: str, photo_urls: List[str]) -> List[str]:
         client, model=model, system=prompts.VISUAL_SYSTEM, user_text="상품 사진입니다.",
         schema=schemas.VISUAL_SCHEMA, schema_name="visual_details", images=photo_urls, temperature=0.1, effort="minimal",
     )
-    return [compact(x) for x in result.get("visual_details") or [] if compact(x)][:6]
+    return [compact(x) for x in result.get("visual_details") or [] if compact(x)][:10]
 
 
 # ─────────────────────────────────────────────
@@ -194,6 +194,7 @@ def rewrite_part(client, model: str, spec: Dict[str, Any], copy: Dict[str, Any],
             json.dumps(get_part(copy, part), ensure_ascii=False),
             json.dumps(copy_to_raw(copy), ensure_ascii=False),
             instruction,
+            spec.get("category", ""),
         ),
         schema=schemas.part_schema(part),
         schema_name="rewrite_part",

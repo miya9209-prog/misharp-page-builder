@@ -113,9 +113,9 @@ def call_json(
 
 
 # ─────────────────────────────────────────────
-# 사진 준비: 긴 변 1280px JPEG로 줄여 비용·시간을 아낀다.
+# 사진 준비: 긴 변 1024px JPEG로 줄여 비용·시간을 아낀다.
 # ─────────────────────────────────────────────
-def image_to_data_url(data: bytes, max_side: int = 1280) -> str:
+def image_to_data_url(data: bytes, max_side: int = 1024) -> str:
     from PIL import Image, ImageOps
 
     img = Image.open(io.BytesIO(data))

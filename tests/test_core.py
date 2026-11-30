@@ -27,7 +27,7 @@ SPEC = dict(ai.empty_spec(), product_name="보송 라운드 니트", category="�
 
 COPY_RAW = {
     "material_desc_lines": ["부드러운 촉감입니다.", "은은한 광택이 있습니다.", "구김이 적은 편입니다."],
-    "recommend_lines": ["출근룩 니트를 찾으시는 분", "여유 있는 핏을 원하는 분께", "소재를 중시하시는 분", "코디가 쉬운 옷을 찾는 분."],
+    "recommend_lines": ["출근룩 니트를 찾으시는 분", "울 텐셀 혼방의 은은한 광택을 원하는 분께", "구김 적은 니트를 중시하시는 분", "라운드 니트 하나로 코디를 끝내고 싶은 분."],
     "review_lines": ["가슴둘레 112cm를 평소 니트와 비교해 보세요.", "총장 66cm를 확인하세요.", "이너 두께를 고려하세요.", "소매 길이를 확인하세요."],
     "faqs": [{"q": "Q. 부해 보일까요?", "a": "A. 가슴둘레 112cm라 여유가 있습니다."}] * 4,
     "md_sections": {"choice": ["선택 이유 문단."], "fabric": ["원단 문단."], "fit": ["핏 문단."], "occasion": ["코디 문단."]},
@@ -54,6 +54,7 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(apply_color_count_to_name("보송 니트", "1 아이보리 2 블랙"), "보송 니트 (2 color)")
         self.assertEqual(apply_color_count_to_name("보송 니트 (3 color)", "블랙/네이비"), "보송 니트 (2 color)")
         self.assertEqual(apply_color_count_to_name("보송 니트 ( color)", ""), "보송 니트")
+        self.assertEqual(apply_color_count_to_name("", "브라운, 블랙"), "(2 color)")  # 상품명이 빈 스펙 문서
 
     def test_normalize_copy(self):
         copy = normalize_copy(COPY_RAW)
@@ -159,6 +160,31 @@ class CheckTests(unittest.TestCase):
         raw = json.loads(json.dumps(COPY_RAW))
         raw["md_sections"]["occasion"] = ["블랙 슬랙스와 화이트 티셔츠, 베이지 톤 팬츠에 잘 어울립니다."]
         self.assertFalse(any("컬러" in i for i in checks.review_copy(normalize_copy(raw), SPEC)))
+
+    def test_generic_recommend_line(self):
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["recommend_lines"][1] = "부드러운 촉감찾으시는 분"
+        raw["recommend_lines"][2] = "울6 텐셀45의 니트를 찾으시는 분"
+        issues = " ".join(checks.review_copy(normalize_copy(raw), SPEC))
+        self.assertIn("이 상품만의 단어", issues)
+        self.assertIn("스펙 숫자", issues)
+
+    def test_size_tips_md_rules(self):
+        """실무자 메모의 나쁜 예: cm 나열, 사이즈 반복, 회피 문장."""
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["size_tips"] = {
+            "55": ["가슴둘레 118cm로 여유로운 핏을 제공하여 편안하게 착용할 수 있습니다.", "어깨선이 살짝 내려와요."],
+            "66": ["66사이즈에게 전체적으로 핏이 적당하게 루즈해요.", "니트를 받쳐 입어도 답답하지 않아요."],
+            "66half": ["66반 사이즈 분들에게도 여유로운 핏을 느낄 수 있습니다.", "착용감은 체형에 따라 달라질 수 있어 실측 확인을 권합니다."],
+            "77": ["품이 넉넉해 앞 여밈을 잠가도 편안해요.", "기장이 골반 위에서 끝나 하체가 길어 보여요."],
+        }
+        issues = checks.check_size_tips(normalize_copy(raw))
+        joined = " ".join(issues)
+        self.assertIn("사이즈팁 55: cm", joined)
+        self.assertIn("사이즈팁 66: 사이즈 이름", joined)
+        self.assertIn("사이즈팁 66반: 사이즈 이름", joined)
+        self.assertIn("회피", joined)
+        self.assertFalse(any("사이즈팁 77" in i for i in issues))
 
     def test_unlisted_color(self):
         raw = json.loads(json.dumps(COPY_RAW))
