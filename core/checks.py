@@ -240,7 +240,7 @@ def check_repetition(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     keywords = set()
     for text in (spec.get("visual_details") or []) + [spec.get("detail_tip", ""), spec.get("material", "")]:
         keywords.update(w for w in re.findall(r"[가-힣]{2,}", text or "") if w not in GENERIC_WORDS and len(w) >= 2)
-    keywords -= {"안감", "겉감", "몸판", "소매", "아이보리", "브라운", "블랙", "앞", "처리", "질감"}
+    keywords -= {"안감", "겉감", "몸판", "소매", "아이보리", "브라운", "블랙", "앞", "처리", "질감", "안쪽", "바깥쪽", "앞쪽", "뒤쪽"}
     lines = [line for _, line in _located_lines(copy)]
     issues = []
     for word in sorted(keywords):
