@@ -13,7 +13,9 @@ from typing import Any, Dict, List, Optional
 
 log = logging.getLogger("page_builder")
 
-DEFAULT_MODEL = "gpt-4o"
+# 2026-11-30 실제 비교: gpt-5(reasoning_effort=low) 원고 약 40초·품질 최상, gpt-4.1 약 20초·양호,
+# gpt-4o 약 25초·사실 오류(실착 메모 왜곡)와 근거 없는 주장 반복. → gpt-5 기본.
+DEFAULT_MODEL = "gpt-5"
 
 
 class LLMError(Exception):

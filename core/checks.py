@@ -17,6 +17,11 @@ KNOWN_COLORS = (
     "네이비", "블루", "소라", "스카이", "차콜", "그레이", "멜란지", "핑크", "로즈", "레드", "와인", "버건디", "퍼플",
     "라벤더", "옐로우", "머스타드", "오렌지", "코랄", "실버", "골드", "오트밀",
 )
+COORD_ITEMS = (
+    "팬츠", "슬랙스", "바지", "데님", "진", "청바지", "스커트", "치마", "원피스", "티셔츠", "티", "셔츠", "블라우스", "니트", "이너",
+    "터틀넥", "가디건", "자켓", "재킷", "코트", "아우터", "운동화", "스니커즈", "로퍼", "구두", "부츠", "샌들", "가방", "백",
+    "스카프", "머플러", "모자", "벨트", "레깅스", "조거", "하의", "상의", "삭스", "양말",
+)
 BANNED = ("무조건", "최저가", "살 빠지는", "살빠지는", "완벽한", "완벽하게")
 UNSUPPORTED_CLAIMS = ("방수", "항균", "건조기 사용 가능", "건조기 가능", "비침이 전혀", "절대 비치지", "보풀이 전혀", "자체 제작", "자체제작")
 FIRST_PERSON = re.compile(r"입어\s*보니|입었더니|만져\s*보니|착용해\s*보니|저는\s|제가\s|입고\s*나가니")
@@ -81,10 +86,12 @@ def check_colors(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     allowed = " ".join(split_colors(spec.get("color", ""))) + " " + compact(spec.get("product_name"))
     allowed += " " + compact(spec.get("etc")) + " " + compact(spec.get("appeal_points"))
     text = all_text(copy)
+    # 코디 아이템 색('블랙 슬랙스', '화이트 티')은 상품 컬러가 아니므로 제외한다.
+    item = r"\s*(?:" + "|".join(COORD_ITEMS) + r")"
     extra = [c for c in KNOWN_COLORS if c in text and c not in allowed
-             and not any(c in other and c != other for other in KNOWN_COLORS if other in allowed)]
-    # 코디 제안의 다른 아이템 색(예: '블랙 슬랙스')은 허용되므로 경고 문구를 부드럽게 둔다.
-    return [f"입력 컬러에 없는 색이 나옵니다: {', '.join(extra)} — 상품 컬러로 쓰였는지, 코디 아이템 색인지 확인해 주세요."] if extra else []
+             and not any(c in other and c != other for other in KNOWN_COLORS if other in allowed)
+             and re.sub(re.escape(c) + r"(?:\s*(?:톤|계열|컬러))?" + item, "", text).count(c) > 0]
+    return [f"입력 컬러에 없는 색이 나옵니다: {', '.join(extra)} — 상품 컬러로 쓰였는지 확인해 주세요."] if extra else []
 
 
 def check_claims(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:

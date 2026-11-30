@@ -16,7 +16,7 @@
 ## 설정 (Streamlit Secrets)
 ```toml
 OPENAI_API_KEY = "sk-..."
-# OPENAI_MODEL = "gpt-4o"   # 선택. 비워 두면 gpt-4o
+# OPENAI_MODEL = "gpt-5"   # 선택. 비워 두면 gpt-5 (빠르게: "gpt-4.1")
 ```
 
 ## AI 호출 횟수 (비용)

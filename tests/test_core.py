@@ -155,6 +155,11 @@ class CheckTests(unittest.TestCase):
         raw["faqs"] = raw["faqs"][:2]
         self.assertTrue(any("FAQ" in i for i in checks.review_copy(normalize_copy(raw), SPEC)))
 
+    def test_coordination_item_colors_are_ok(self):
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["md_sections"]["occasion"] = ["블랙 슬랙스와 화이트 티셔츠, 베이지 톤 팬츠에 잘 어울립니다."]
+        self.assertFalse(any("컬러" in i for i in checks.review_copy(normalize_copy(raw), SPEC)))
+
     def test_unlisted_color(self):
         raw = json.loads(json.dumps(COPY_RAW))
         raw["md_sections"]["choice"] = ["네이비 컬러가 고급스럽습니다."]

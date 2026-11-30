@@ -51,7 +51,7 @@ API_KEY = _secret("OPENAI_API_KEY")
 MODEL = ai.resolve_model(_secret("OPENAI_MODEL"))
 
 
-MODEL_OPTIONS = ["gpt-4o", "gpt-4.1", "gpt-5-mini", "gpt-5"]
+MODEL_OPTIONS = ["gpt-5", "gpt-4.1", "gpt-5-mini", "gpt-4o"]
 
 
 def model() -> str:
