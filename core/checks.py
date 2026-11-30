@@ -196,7 +196,7 @@ def check_size_tips(copy: Dict[str, Any]) -> List[str]:
 
 
 # ── 사람이 쓴 것처럼 (2026-12-01 MD 지적: '표기되어 있습니다', '따로 된 구조이며, 건조기 사용은 금지입니다') ──
-SPEC_NARRATION = re.compile(r"표기되어|명시되어|명시된|안내된|안내되어\s*있|구성되어|적용되어\s*있|케어\s*라벨\s*기준|사진에서도|입력된")
+SPEC_NARRATION = re.compile(r"표기되어|명시되어|명시된|안내된|안내되어\s*있|구성되어|적용되어\s*있|케어\s*라벨\s*기준|사진에서도|입력된|free\s*(?:사이즈)?\s*(?:로|에서)\s*\d+\s*까지\s*추천")
 INVENTED_MECHANISM = re.compile(r"설계된|설계되어|따로\s*된\s*구조|구조이며")
 MEASURE_VALUE = re.compile(r"(?:어깨단면|어깨|가슴둘레|가슴단면|암홀둘레|암홀|소매길이|소매둘레|소매단둘레|총장|총길이|허리둘레|엉덩이둘레|허벅지둘레|밑단둘레|밑위)\s*[:：]?\s*\d")
 CARE_WORDS = re.compile(r"건조기|손세탁|드라이\s*클리닝|세탁")
@@ -257,13 +257,64 @@ def check_material_naming(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[st
     return []
 
 
+# ── 2026-12-01 MD 지적: '겨울에도'(겨울 아우터인데), FAQ의 cm, 중복 문장 ─────────
+CM = re.compile(r"\d+(?:\.\d)?\s*cm")
+WINTER_CUES = re.compile(r"퍼|패딩|기모|극세사|겨울|덕다운|구스|무스탕|플리스|울\s*\d|캐시미어")
+SUMMER_CUES = re.compile(r"린넨|리넨|쿨|시어서커|여름|반팔|민소매|냉감")
+TRIVIAL_FAQ = re.compile(r"(?:포켓|주머니|안감|지퍼|단추|후드|카라|밴딩).{0,8}(?:있나요|있어요\?|있을까요|달려\s*있나요)")
+
+
+def check_conversational_cm(copy: Dict[str, Any]) -> List[str]:
+    """cm는 핏 섹션에서만 2개까지. FAQ·체크 포인트에서는 입었을 때의 느낌으로."""
+    issues = []
+    for where, line in _located_lines(copy):
+        if where in ("FAQ", "체크 포인트") and (CM.search(line) or MEASURE_VALUE.search(line)):
+            issues.append(f"{where}: cm·실측 수치 대신 입었을 때의 느낌으로 써 주세요 — {line}")
+    fit_cm = sum(len(CM.findall(x)) for x in copy.get("md_sections", {}).get("fit", []))
+    if fit_cm > 2:
+        issues.append(f"MD원고 [체형과 핏…]에 cm 숫자가 {fit_cm}개입니다. 꼭 필요한 2개만 남겨 주세요.")
+    return issues
+
+
+def check_faq_logic(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
+    """계절·용도에 맞지 않는 질문, '있나요?' 기본정보 질문."""
+    cues = " ".join(compact(spec.get(k)) for k in ("product_name", "category", "material", "material_desc", "etc"))
+    cues += " " + " ".join(spec.get("visual_details") or [])
+    issues = []
+    for faq in copy.get("faqs", []):
+        q = faq.get("q", "")
+        if WINTER_CUES.search(cues) and re.search(r"(?<!한)겨울에도", q):
+            issues.append(f"겨울 상품인데 '겨울에도'라고 물었습니다. '한겨울에도'처럼 한 단계 까다로운 조건으로 — Q. {q}")
+        if SUMMER_CUES.search(cues) and re.search(r"(?<!한)여름에도", q):
+            issues.append(f"여름 상품인데 '여름에도'라고 물었습니다. '한여름에도'처럼 — Q. {q}")
+        if TRIVIAL_FAQ.search(q):
+            issues.append(f"사진만 봐도 아는 '있나요?' 질문입니다. 실제 망설임으로 바꿔 주세요 — Q. {q}")
+    return issues
+
+
+def check_duplicate_sentences(copy: Dict[str, Any]) -> List[str]:
+    """두 곳에 거의 같은 문장(예: 체크 포인트와 핏 섹션의 '숏 자켓 기장이라 하이웨이스트…')."""
+    from difflib import SequenceMatcher
+
+    lines = [(w, l) for w, l in _located_lines(copy) if len(l) >= 15]
+    issues = []
+    for i in range(len(lines)):
+        for j in range(i + 1, len(lines)):
+            (w1, a), (w2, b) = lines[i], lines[j]
+            if w1 != w2 and SequenceMatcher(None, a, b).ratio() >= 0.7:
+                issues.append(f"{w1}와 {w2}에 거의 같은 문장이 있습니다 — {b}")
+    return issues
+
+
 # 자동으로 한 번 더 다듬을 때 기준이 되는 점검(컬러·반복 경고는 참고용이라 제외)
 def auto_fix_issues(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     return (check_counts(copy) + check_measurements(copy, spec) + check_claims(copy, spec)
-            + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec))
+            + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec)
+            + check_conversational_cm(copy) + check_faq_logic(copy, spec) + check_duplicate_sentences(copy))
 
 
 def review_copy(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     return (check_counts(copy) + check_measurements(copy, spec) + check_colors(copy, spec) + check_claims(copy, spec)
             + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec)
+            + check_conversational_cm(copy) + check_faq_logic(copy, spec) + check_duplicate_sentences(copy)
             + check_repetition(copy, spec))

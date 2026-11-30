@@ -28,8 +28,11 @@ SPEC = dict(ai.empty_spec(), product_name="보송 라운드 니트", category="�
 COPY_RAW = {
     "material_desc_lines": ["부드러운 촉감입니다.", "은은한 광택이 있습니다.", "구김이 적은 편입니다."],
     "recommend_lines": ["출근룩 니트를 찾으시는 분", "울 텐셀 혼방의 은은한 광택을 원하는 분께", "구김 적은 니트를 중시하시는 분", "라운드 니트 하나로 코디를 끝내고 싶은 분."],
-    "review_lines": ["가슴둘레 112cm를 평소 니트와 비교해 보세요.", "총장 66cm를 확인하세요.", "이너 두께를 고려하세요.", "소매 길이를 확인하세요."],
-    "faqs": [{"q": "Q. 부해 보일까요?", "a": "A. 가슴둘레 112cm라 여유가 있습니다."}] * 4,
+    "review_lines": ["품이 넉넉해 셔츠를 받쳐 입기 좋아요.", "엉덩이 윗선에서 끝나는 기장이에요.", "라운드넥이라 목선이 깔끔해 보여요.", "소매 끝이 손목을 살짝 덮어요."],
+    "faqs": [{"q": "Q. 부해 보일까요?", "a": "A. 품이 넉넉하지만 어깨선이 정돈돼 부해 보이지 않는 편입니다."},
+             {"q": "Q. 출근룩으로도 단정할까요?", "a": "A. 네, 차분한 광택 덕분에 슬랙스와 잘 어울려요."},
+             {"q": "Q. 니트 위에도 입을 수 있나요?", "a": "A. 네, 얇은 니트까지는 무리 없이 겹쳐 입을 수 있어요."},
+             {"q": "Q. 구김이 잘 가나요?", "a": "A. 구김이 적은 편이라 하루 종일 깔끔하게 입기 좋아요."}],
     "md_sections": {"choice": ["선택 이유 문단."], "fabric": ["원단 문단."], "fit": ["핏 문단."], "occasion": ["코디 문단."]},
     "size_tips": {"55": ["a.", "b."], "66": ["c.", "d."], "66half": ["e.", "f."], "77": ["g.", "h."]},
 }
@@ -60,7 +63,7 @@ class TemplateTests(unittest.TestCase):
         copy = normalize_copy(COPY_RAW)
         self.assertTrue(all(x.endswith("분") for x in copy["recommend_lines"]))
         self.assertEqual(copy["faqs"][0]["q"], "부해 보일까요?")
-        self.assertEqual(copy["faqs"][0]["a"], "가슴둘레 112cm라 여유가 있습니다.")
+        self.assertEqual(copy["faqs"][0]["a"], "품이 넉넉하지만 어깨선이 정돈돼 부해 보이지 않는 편입니다.")
 
     def test_output_layout(self):
         out = render_output(SPEC, normalize_copy(COPY_RAW))
@@ -227,6 +230,28 @@ class CheckTests(unittest.TestCase):
         raw["review_lines"] = ["퀼팅 안감 덕분에 팔이 잘 들어가요."] * 4
         raw["material_desc_lines"] = ["퀼팅 안감이라 좋아요."] * 3
         self.assertTrue(any("퀼팅" in i for i in checks.check_repetition(normalize_copy(raw), spec)))
+
+    def test_faq_season_cm_and_duplicates(self):
+        """MD 지적: '겨울에도'(겨울 아우터), FAQ의 cm, 같은 근거의 질문, '포켓이 있나요?', 두 곳에 같은 문장."""
+        spec = dict(SPEC, material="(겉감)폴리에스터100 페이크레더 / (몸판)극세사 퍼 안감")
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["faqs"] = [
+            {"q": "겨울에도 따뜻하게 입을 수 있나요?", "a": "네, 퍼 안감이라 포근해요."},
+            {"q": "77 사이즈도 편하게 맞을까요?", "a": "네, free에서 77까지 추천드려요. 가슴둘레 118cm와 어깨단면 45cm로 여유가 있습니다."},
+            {"q": "한겨울에도 괜찮을까요?", "a": "네, 몸판 전체가 퍼 안감이에요."},
+            {"q": "포켓이 있나요?", "a": "네, 덮개 포켓이 있어요."},
+        ]
+        raw["review_lines"][3] = "총장 56cm의 숏 자켓 기장이라 하이웨이스트 하의와 특히 균형 잡기 좋습니다."
+        raw["md_sections"]["fit"] = ["총장 56cm의 숏 자켓 기장이라 하이웨이스트 팬츠와 균형 잡기 좋습니다."]
+        copy = normalize_copy(raw)
+        joined = " ".join(checks.auto_fix_issues(copy, spec))
+        self.assertIn("'한겨울에도'", joined)
+        self.assertEqual(sum("'겨울에도'" in i for i in checks.check_faq_logic(copy, spec)), 1)  # '한겨울에도'는 통과
+        self.assertIn("FAQ: cm", joined)
+        self.assertIn("스펙표를 읽는", joined)  # 'free에서 77까지 추천'
+        self.assertIn("'있나요?' 질문", joined)
+        self.assertIn("거의 같은 문장", joined)
+        self.assertIn("체크 포인트: cm", joined)
 
     def test_unlisted_color(self):
         raw = json.loads(json.dumps(COPY_RAW))
