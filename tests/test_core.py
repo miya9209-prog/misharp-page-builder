@@ -193,6 +193,16 @@ class AiTests(unittest.TestCase):
         self.assertIn("가슴둘레 112", prompt)
         self.assertIn("실착 메모", prompt)
 
+    def test_packed_sentences_are_split(self):
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["size_tips"]["55"] = ["어깨가 여유 있어요. 기장은 엉덩이 윗선입니다."]
+        raw["md_sections"]["choice"] = ["첫 문장입니다. 둘째 문장입니다. 셋째 문장입니다. 넷째 문장입니다."]
+        raw["writer_notes"] = {"customer_worries": ["x"]}
+        copy = ai.generate_copy(FakeClient(raw), "gpt-4o", SPEC, "")
+        self.assertEqual(copy["size_tips"]["55"], ["어깨가 여유 있어요.", "기장은 엉덩이 윗선입니다."])
+        self.assertEqual(len(copy["md_sections"]["choice"]), 2)
+        self.assertNotIn("writer_notes", copy)
+
     def test_rewrite_part(self):
         copy = normalize_copy(COPY_RAW)
         client = FakeClient({"value": ["새 선택 이유 문단입니다."]})

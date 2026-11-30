@@ -51,6 +51,13 @@ API_KEY = _secret("OPENAI_API_KEY")
 MODEL = ai.resolve_model(_secret("OPENAI_MODEL"))
 
 
+MODEL_OPTIONS = ["gpt-4o", "gpt-4.1", "gpt-5-mini", "gpt-5"]
+
+
+def model() -> str:
+    return st.session_state.get("model_choice") or MODEL
+
+
 @st.cache_resource(show_spinner=False)
 def _client(key: str):
     return make_client(key)
@@ -208,7 +215,7 @@ if st.button("자료 읽기 → 상품 정보 채우기", type="primary", width=
         st.error(str(exc))
         st.stop()
     urls = photo_urls(photos[:6] if photos else [])
-    result = run_ai("문서와 사진을 읽는 중입니다... (20~40초)", lambda c: ai.read_spec(c, MODEL, doc_text, urls))
+    result = run_ai("문서와 사진을 읽는 중입니다... (20~40초)", lambda c: ai.read_spec(c, model(), doc_text, urls))
     if result:
         SS.products = result["products"]
         SS.photo_note = result["photo_match_note"]
@@ -263,7 +270,7 @@ if display_name:
 with st.expander("상품명 제안 받기 (20개)"):
     features = st.text_area("상품 주요 특징", value=ai.naming_features(spec), height=80, key="naming_features")
     if st.button("상품명 제안"):
-        names = run_ai("상품명을 만드는 중입니다...", lambda c: ai.suggest_names(c, MODEL, features))
+        names = run_ai("상품명을 만드는 중입니다...", lambda c: ai.suggest_names(c, model(), features))
         if names:
             SS.names = names
     if SS.names:
@@ -285,9 +292,9 @@ if st.button("원고 만들기" if SS.copy is None else "원고 처음부터 다
         work_spec = dict(spec)
         photo_ids = tuple(p.file_id for p in photos[:6]) if photos else None
         if photos and not work_spec["visual_details"] and SS.visual_photo_ids != photo_ids:
-            work_spec["visual_details"] = ai.read_visual_details(client, MODEL, photo_urls(photos[:6]))
+            work_spec["visual_details"] = ai.read_visual_details(client, model(), photo_urls(photos[:6]))
             SS.visual_photo_ids = photo_ids
-        return work_spec, ai.generate_copy(client, MODEL, work_spec, additional)
+        return work_spec, ai.generate_copy(client, model(), work_spec, additional)
 
     result = run_ai("원고를 쓰는 중입니다... (30~60초)", _generate)
     if result:
@@ -315,7 +322,7 @@ if SS.copy is not None:
         with c2:
             if st.button("다시 쓰기", key=f"rwbtn_{key_suffix}", width="stretch"):
                 new_copy = run_ai("이 부분을 다시 쓰는 중입니다...",
-                                  lambda c: ai.rewrite_part(c, MODEL, current_spec(), current_copy(), part, instruction))
+                                  lambda c: ai.rewrite_part(c, model(), current_spec(), current_copy(), part, instruction))
                 if new_copy:
                     SS.pending_copy = new_copy
                     st.rerun()
@@ -355,7 +362,7 @@ if SS.copy is not None:
                 st.write("• " + issue)
             if st.button("AI로 이 항목들 고치기"):
                 fixed = run_ai("점검 항목을 고치는 중입니다...",
-                               lambda c: ai.fix_issues(c, MODEL, current_spec(), copy_now, issues))
+                               lambda c: ai.fix_issues(c, model(), current_spec(), copy_now, issues))
                 if fixed:
                     SS.pending_copy = fixed
                     flash("info", "점검 항목을 고쳤습니다. 바뀐 내용을 다시 확인해 주세요.")
@@ -379,4 +386,8 @@ if SS.copy is not None:
         st.code(output, language=None, wrap_lines=True)
 
 st.divider()
+with st.expander("관리자 설정"):
+    options = MODEL_OPTIONS if MODEL in MODEL_OPTIONS else [MODEL] + MODEL_OPTIONS
+    st.selectbox("AI 모델 (이 화면에서만 적용, 기본값은 Secrets의 OPENAI_MODEL)", options,
+                 index=options.index(MODEL), key="model_choice")
 st.caption("© made by MISHARP, MIYAWA. All rights reserved.")

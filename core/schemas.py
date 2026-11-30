@@ -61,7 +61,15 @@ COPY_PARTS: Dict[str, Dict[str, Any]] = {
     "size_tips": _obj({k: _str_list() for k in TIP_KEYS}),
 }
 
-COPY_SCHEMA = _obj(dict(COPY_PARTS))
+# 원고를 쓰기 전에 근거를 먼저 정리하게 하는 메모(출력에는 쓰지 않음). 키 순서상 맨 앞에 둔다.
+WRITER_NOTES = _obj({
+    "customer_worries": _str_list(),      # 이 상품을 살 때 4050 고객이 망설일 지점 3~4개
+    "evidence_for_each_worry": _str_list(),  # 각 고민을 덜어 줄 입력 근거(디테일·소재·실측·실착 메모)
+    "choice_angle": _str(),               # 선택 이유 섹션의 한 가지 핵심 각도
+    "claims_to_avoid": _str_list(),       # 입력에 근거가 없어 쓰면 안 되는 주장
+})
+
+COPY_SCHEMA = _obj({"writer_notes": WRITER_NOTES, **COPY_PARTS})
 
 
 def part_schema(part: str) -> Dict[str, Any]:

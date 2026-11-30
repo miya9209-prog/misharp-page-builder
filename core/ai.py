@@ -16,6 +16,7 @@ from core.templates import (
     compact,
     extract_lines_with_digits,
     normalize_copy,
+    split_ai_copy,
 )
 
 # 화면 입력 칸 (키, 라벨). 순서가 곧 화면 순서다.
@@ -135,8 +136,8 @@ LIMITS = {"material_desc_lines": 3, "recommend_lines": 4, "review_lines": 4, "fa
 
 
 def trim_copy(copy: Dict[str, Any]) -> Dict[str, Any]:
-    """정해진 개수보다 많으면 자른다. 모자라면 채우지 않고 점검에서 알린다."""
-    out = _copy.deepcopy(copy)
+    """AI 응답 정리: 몰아 쓴 문장을 나누고, 정해진 개수보다 많으면 자른다. 모자라면 채우지 않고 점검에서 알린다."""
+    out = split_ai_copy(_copy.deepcopy(copy))
     for key, n in LIMITS.items():
         out[key] = out[key][:n]
     out["size_tips"] = {k: v[:2] for k, v in out["size_tips"].items()}

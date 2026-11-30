@@ -135,6 +135,31 @@ def clean_sentence(text: str) -> str:
     return re.sub(r",\.+$", ".", text)
 
 
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=\S)")
+
+
+def split_sentences(text: str) -> List[str]:
+    return [s.strip() for s in _SENTENCE_END.split(compact(text)) if s.strip()]
+
+
+def split_ai_copy(copy: Dict[str, Any]) -> Dict[str, Any]:
+    """AI가 여러 문장을 한 항목에 몰아 쓴 경우 출력 양식(한 줄 = 한 문장/문단)에 맞게 나눈다.
+
+    MD가 직접 고친 값에는 쓰지 않는다(사용자가 정한 줄바꿈 존중).
+    """
+    out = dict(copy)
+    out["material_desc_lines"] = [s for x in copy["material_desc_lines"] for s in split_sentences(x)]
+    out["size_tips"] = {k: [s for x in v for s in split_sentences(x)] for k, v in copy["size_tips"].items()}
+    md = {}
+    for key, paragraphs in copy["md_sections"].items():
+        if len(paragraphs) == 1 and len(split_sentences(paragraphs[0])) >= 3:
+            sentences = split_sentences(paragraphs[0])
+            paragraphs = [" ".join(sentences[i:i + 2]) for i in range(0, len(sentences), 2)]
+        md[key] = paragraphs
+    out["md_sections"] = md
+    return out
+
+
 def normalize_copy(raw: Dict[str, Any]) -> Dict[str, Any]:
     """LLM 응답(또는 사용자가 편집한 값)을 출력용 구조로 정리한다. 없는 내용을 채워 넣지 않는다."""
     raw = raw if isinstance(raw, dict) else {}
