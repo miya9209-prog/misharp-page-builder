@@ -91,7 +91,7 @@ def check_colors(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     item = r"\s*(?:" + "|".join(COORD_ITEMS) + r")"
     extra = [c for c in KNOWN_COLORS if c in text and c not in allowed
              and not any(c in other and c != other for other in KNOWN_COLORS if other in allowed)
-             and re.sub(re.escape(c) + r"(?:\s*(?:톤|계열|컬러))?" + item, "", text).count(c) > 0]
+             and re.sub(re.escape(c) + r"(?:\s*[·/,와과]\s*[가-힣]{2,4})*(?:\s*(?:톤|계열|컬러))?" + item, "", text).count(c) > 0]
     return [f"입력 컬러에 없는 색이 나옵니다: {', '.join(extra)} — 상품 컬러로 쓰였는지 확인해 주세요."] if extra else []
 
 
