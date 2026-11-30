@@ -142,17 +142,38 @@ def _words(text: str) -> List[str]:
     return out
 
 
+PART_WORDS = ("지퍼", "스냅", "플래킷", "단추", "버튼", "포켓", "밴딩", "몸판", "소매", "퀼팅", "카라", "여밈", "절개", "셔링")
+ITEM_ALIASES = (
+    (r"자켓|재킷|점퍼|코트|패딩|가디건|베스트|아우터|블루종", ("아우터",)),
+    (r"팬츠|슬랙스|바지|스커트|데님|하의", ("하의", "팬츠", "바지")),
+    (r"니트|블라우스|셔츠|티셔츠|맨투맨|상의|탑", ("상의", "니트", "블라우스")),
+    (r"원피스|드레스", ("원피스",)),
+)
+RECOMMEND_MAX = 40
+
+
 def check_recommend(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
-    """추천 문장마다 이 상품을 가리키는 말(소재·카테고리·디테일·사진 외관)이 있는지 본다."""
-    fields = ("product_name", "category", "color", "material", "material_desc", "detail_tip", "fit", "appeal_points",
-              "wear_notes", "etc")
-    product_text = " ".join(compact(spec.get(k)) for k in fields) + " " + " ".join(spec.get("visual_details") or [])
+    """MD 기준(2026-12-01): 고객이 원하는 것 + 상품 종류 한 마디. 부위·부자재·컬러 나열, 40자 초과는 과하다."""
+    fields = ("product_name", "category", "material", "material_desc", "fit", "appeal_points", "wear_notes", "etc")
+    product_text = " ".join(compact(spec.get(k)) for k in fields)
+    type_text = compact(spec.get("product_name")) + " " + compact(spec.get("category"))
+    for pattern, aliases in ITEM_ALIASES:
+        if re.search(pattern, type_text):
+            product_text += " " + " ".join(aliases)
     vocab = set(_words(product_text))
+    colors = set(split_colors(spec.get("color", ""))) | set(KNOWN_COLORS)
     issues = []
     for line in copy.get("recommend_lines", []):
-        specific = any(w in product_text for w in _words(line)) or any(v in line for v in vocab)
-        if not specific:
-            issues.append(f"추천 문장에 이 상품만의 단어(소재·디테일 등)가 없습니다: {line}")
+        if not (any(w in product_text for w in _words(line)) or any(v in line for v in vocab)):
+            issues.append(f"추천 문장에 상품 종류를 알려주는 말(레더, 니트, 겨울 아우터 등)이 없습니다: {line}")
+        parts = [w for w in PART_WORDS if w in line]
+        if parts:
+            issues.append(f"추천 문장에 부위·부자재 이름({', '.join(parts)})이 있습니다. 디테일은 MD원고에 두고 짧게 써 주세요: {line}")
+        named = [c for c in colors if c and c in line]
+        if named:
+            issues.append(f"추천 문장에 컬러 이름({', '.join(named)})이 있습니다. 컬러는 구매 이유로 쓰지 않습니다: {line}")
+        if len(line) > RECOMMEND_MAX:
+            issues.append(f"추천 문장이 {len(line)}자로 깁니다({RECOMMEND_MAX}자 이내): {line}")
         # '70%', '118cm', 혼용률 표기 '울6 텐셀45'
         if re.search(r"\d+\s*(?:%|cm)|[가-힣]{2,}\d{1,3}(?=[\s,의]|$)", line):
             issues.append(f"추천 문장에 스펙 숫자가 그대로 들어갔습니다(고객 경험으로 풀어 써 주세요): {line}")

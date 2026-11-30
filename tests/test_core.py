@@ -166,8 +166,23 @@ class CheckTests(unittest.TestCase):
         raw["recommend_lines"][1] = "부드러운 촉감찾으시는 분"
         raw["recommend_lines"][2] = "울6 텐셀45의 니트를 찾으시는 분"
         issues = " ".join(checks.review_copy(normalize_copy(raw), SPEC))
-        self.assertIn("이 상품만의 단어", issues)
+        self.assertIn("상품 종류를 알려주는 말", issues)
         self.assertIn("스펙 숫자", issues)
+
+    def test_recommend_md_intent(self):
+        """MD 예시는 통과, '소재에 집착해 오버된' 4줄은 걸려야 한다."""
+        spec = dict(SPEC, product_name="카라 퍼 레더 점퍼 자켓", category="", color="1 브라운 2 블랙",
+                    material="(겉감)폴리에스터100 페이크레더 / (몸판)극세사 퍼 안감 / (소매)2온스 퀼팅 안감")
+        good = ["부드러운 레더 질감을 찾으시는 분", "레더 아우터 중에서도 여성스러운 디자인을 선호하시는 분",
+                "겨울 아우터 안감으로 보온을 중요하게 생각하시는 분", "다양한 코디감과 체형에 구애없는 실용적인 겨울 아우터를 원하시는 분"]
+        self.assertEqual(checks.check_recommend({"recommend_lines": good}, spec), [])
+        over = ["퍼 카라가 달린 레더 아우터로 레더의 선명함에 부드러운 포인트를 찾는 분",
+                "몸판 퍼 안감과 소매 퀼팅 안감으로 겨울 외출용 보온을 챙기고 싶은 분",
+                "앞 지퍼와 스냅 플래킷이 있는 레더 점퍼로 바람 부는 날에도 단정한 여밈을 원하는 분",
+                "브라운·블랙 두 컬러 중 옷장 톤에 맞춰 고르기 쉬운 레더 자켓을 찾는 분"]
+        issues = checks.check_recommend({"recommend_lines": over}, spec)
+        for line in over:
+            self.assertTrue(any(line in i for i in issues), line)
 
     def test_size_tips_md_rules(self):
         """실무자 메모의 나쁜 예: cm 나열, 사이즈 반복, 회피 문장."""
