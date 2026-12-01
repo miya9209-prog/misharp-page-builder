@@ -370,6 +370,24 @@ ODD_WORDS = re.compile(r"표정|(?:포켓|디테일|단추|여밈)[^.]{0,12}손�
 HEADLINE_DANGLING = re.compile(r"(?:는|은|한|된|던|난|진|운|인|운|할|될)$")
 
 
+SENTENCE_END = re.compile(r"(?:다|요|죠|까|네|세요)[.!?…~]*[\"'”’)]*$")
+
+
+def check_unfinished_sentences(copy: Dict[str, Any]) -> List[str]:
+    """'…단정함이 필요한 날.', '…출근 룩으로 깔끔하게.'처럼 서술어 없이 끝난 문장(2026-12-02 MD 4차).
+    추천 문장('~분')과 FAQ 질문은 원래 명사구·의문형이라 제외한다."""
+    from core.templates import split_sentences
+
+    issues = []
+    for where, line in _located_lines(copy):
+        if where == "추천" or (where == "FAQ" and line.rstrip().endswith("?")):
+            continue
+        for sentence in split_sentences(line):
+            if not SENTENCE_END.search(sentence.strip()):
+                issues.append(f"{where}: 문장이 '~습니다/~요'로 끝나지 않고 갑자기 끝났습니다 — {sentence}")
+    return issues
+
+
 def check_odd_words(copy: Dict[str, Any]) -> List[str]:
     return [f"{where}: '표정', '손이 가는 디테일' 같은 애매한 말입니다(MD 지적) — {line}"
             for where, line in _located_lines(copy) if ODD_WORDS.search(line)]
@@ -380,7 +398,8 @@ def auto_fix_issues(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     return (check_counts(copy) + check_measurements(copy, spec) + check_claims(copy, spec)
             + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec)
             + check_conversational_cm(copy) + check_faq_logic(copy, spec) + check_duplicate_sentences(copy)
-            + check_size_tip_variety(copy) + check_recommend_tail(copy) + check_odd_words(copy))
+            + check_size_tip_variety(copy) + check_recommend_tail(copy) + check_odd_words(copy)
+            + check_unfinished_sentences(copy))
 
 
 def review_copy(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
@@ -388,4 +407,5 @@ def review_copy(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
             + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec)
             + check_conversational_cm(copy) + check_faq_logic(copy, spec) + check_duplicate_sentences(copy)
             + check_size_tip_variety(copy) + check_recommend_tail(copy) + check_odd_words(copy) + check_point_comment(copy)
+            + check_unfinished_sentences(copy)
             + check_repetition(copy, spec))

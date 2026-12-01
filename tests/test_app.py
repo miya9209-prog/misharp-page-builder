@@ -60,7 +60,7 @@ class AppFlowTests(unittest.TestCase):
         # ② 원고 만들기
         next(b for b in at.button if b.label == "원고 만들기").click().run()
         self.assertFalse(at.exception)
-        self.assertIn("선택 이유 문단.", at.text_area(key="edit_md_choice").value)
+        self.assertIn("선택 이유 문단입니다.", at.text_area(key="edit_md_choice").value)
         output = at.code[0].value
         self.assertIn("상품명 : 보송 라운드 니트 (2 color)", output)
         self.assertIn("2. 헤드라인\n보송 라운드 니트 (2 color)\n가볍게 걸쳐도 단정한 니트", output)

@@ -272,14 +272,12 @@ def normalize_copy(raw: Dict[str, Any]) -> Dict[str, Any]:
 # ─────────────────────────────────────────────
 # HTML 블록
 # ─────────────────────────────────────────────
-FAQ_INDENT = "&nbsp;&nbsp;&nbsp;&nbsp;"  # 예전 빌더 규칙: A 문장이 줄바꿈될 때 들여맞춤
-
-
 def _faq_block(prefix: str, text: str) -> str:
     """FAQ 한 항목. 한 줄에 몰아 붙이지 않고(2026-12-02 MD: '보기 힘들게 글자를 붙여놨다')
-    문장마다 줄을 바꾸고, 긴 문장은 자연스러운 자리에서 끊은 뒤 둘째 줄부터 들여맞춘다."""
+    문장마다 줄을 바꾸고, 긴 문장은 자연스러운 자리에서 끊는다.
+    둘째 줄 들여쓰기(&nbsp;)는 넣지 않는다(MD 4차: '<br>만으로 충분하지 않나?')."""
     lines = natural_wrap(text) or [""]
-    out = [prefix + lines[0]] + [FAQ_INDENT + line for line in lines[1:]]
+    out = [prefix + lines[0]] + lines[1:]
     return "".join(line + "<br>\n" for line in out)
 
 

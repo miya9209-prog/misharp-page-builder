@@ -33,8 +33,9 @@ COPY_RAW = {
              {"q": "Q. 출근룩으로도 단정할까요?", "a": "A. 네, 차분한 광택 덕분에 슬랙스와 잘 어울려요."},
              {"q": "Q. 니트 위에도 입을 수 있나요?", "a": "A. 네, 얇은 니트까지는 무리 없이 겹쳐 입을 수 있어요."},
              {"q": "Q. 구김이 잘 가나요?", "a": "A. 구김이 적은 편이라 하루 종일 깔끔하게 입기 좋아요."}],
-    "md_sections": {"choice": ["선택 이유 문단."], "fabric": ["원단 문단."], "fit": ["핏 문단."], "occasion": ["코디 문단."]},
-    "size_tips": {"55": ["a.", "b."], "66": ["c.", "d."], "66half": ["e.", "f."], "77": ["g.", "h."]},
+    "md_sections": {"choice": ["선택 이유 문단입니다."], "fabric": ["원단 문단입니다."], "fit": ["핏 문단입니다."], "occasion": ["코디 문단입니다."]},
+    "size_tips": {"55": ["어깨선이 살짝 내려와요.", "기장이 엉덩이를 덮어요."], "66": ["품에 여유가 있어요.", "셔츠를 받쳐 입기 좋아요."],
+                  "66half": ["팔둘레가 편안해요.", "니트 위에도 걸치기 좋아요."], "77": ["앞을 여며도 답답하지 않아요.", "단독으로 입어도 단정해요."]},
 }
 
 
@@ -167,8 +168,8 @@ class VelvetTest2Tests(unittest.TestCase):
         raw = json.loads(json.dumps(COPY_RAW))
         raw["faqs"][0]["a"] = "아니요, 그레이 컬러와 세로 골 조직감이라 톤이 차분하게 떨어져요. 광택보다 결이 잔잔하게 보여 일상 착장에도 부담이 적습니다."
         out = render_output(SPEC, normalize_copy(raw))
-        self.assertIn("A. 아니요, 그레이 컬러와 세로 골 조직감이라<br>\n&nbsp;&nbsp;&nbsp;&nbsp;톤이 차분하게 떨어져요.<br>", out)
-        self.assertIn("&nbsp;&nbsp;&nbsp;&nbsp;광택보다", out)  # 새 문장은 새 줄
+        self.assertIn("A. 아니요, 그레이 컬러와 세로 골 조직감이라<br>\n톤이 차분하게 떨어져요.<br>\n광택보다", out)  # 새 문장은 새 줄
+        self.assertNotIn("&nbsp;", out)  # MD 4차: 들여쓰기 소스 없이 <br>만
 
     def test_hwp_wraps_long_html_lines_without_changing_html(self):
         from core.exporter import HWP_LINE_WIDTH, _display_width, wrap_for_hwp
@@ -222,6 +223,20 @@ class VelvetTest3Tests(unittest.TestCase):
         raw = json.loads(json.dumps(COPY_RAW))
         raw["md_sections"]["choice"] = ["출근부터 모임까지 손이 자주 갈 구성입니다."]
         self.assertFalse(checks.check_odd_words(normalize_copy(raw)))  # '자주 입게 된다'는 뜻은 괜찮다
+
+
+class VelvetTest4Tests(unittest.TestCase):
+    """2026-12-02 벨벳 스커트 4차 테스트 빨간 글씨."""
+
+    def test_unfinished_sentences_flagged(self):
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["md_sections"]["occasion"] = ["셔츠와 로퍼를 매치해 출근 룩으로 깔끔하게.",
+                                          "자켓과 조합해 저녁 모임이나 발표 자리처럼 단정함이 필요한 날.",
+                                          "니트와 앵클 부츠를 더하면 주말 외출에 잘 어울려요."]
+        issues = checks.check_unfinished_sentences(normalize_copy(raw))
+        self.assertEqual(len(issues), 2)
+        self.assertTrue(any("필요한 날" in i for i in issues))
+        self.assertEqual(checks.check_unfinished_sentences(normalize_copy(COPY_RAW)), [])  # 추천 '~분', FAQ 질문은 제외
 
 
 class DocReaderTests(unittest.TestCase):
@@ -466,7 +481,7 @@ class AiTests(unittest.TestCase):
         client = FakeClient(bad, json.loads(json.dumps(COPY_RAW)))
         copy = ai.generate_reviewed(client, "gpt-5", SPEC, "")
         self.assertEqual(len(client.calls), 2)
-        self.assertEqual(copy["md_sections"]["fabric"], ["원단 문단."])
+        self.assertEqual(copy["md_sections"]["fabric"], ["원단 문단입니다."])
         clean_client = FakeClient(json.loads(json.dumps(COPY_RAW)))
         ai.generate_reviewed(clean_client, "gpt-5", SPEC, "")
         self.assertEqual(len(clean_client.calls), 1)  # 문제없으면 다듬기 호출 없음
