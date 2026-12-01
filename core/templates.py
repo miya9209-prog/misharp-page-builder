@@ -29,6 +29,15 @@ TIP_PROFILES = {
     "77": "77(100), 161cm 62kg",
 }
 
+# '○ 포인트 코멘트' = 예전 빌더의 '포인트 원고(포토샵 작업)' 구성 (2026-12-02 MD 요청으로 복원)
+POINT_KEYS = ("headline", "fabric_cut", "detail_cut", "appeal")
+POINT_TITLES = {
+    "headline": "2. 헤드라인",
+    "fabric_cut": "3. (원단컷)",
+    "detail_cut": "4. (디테일컷)",
+    "appeal": "5. (핵심어필 포인트)",
+}
+
 DEFAULT_SIZE = "FREE 사이즈로 77까지 추천드립니다."
 DEFAULT_WASHING = "드라이클리닝, 단독 울세탁, 손세탁 권장. 건조기 사용 금지"
 DEFAULT_TARGET = "4050 여성"
@@ -102,20 +111,67 @@ def format_measurement_lines(lines: List[str]) -> str:
     return "<br>".join(formatted) + " (단위: cm)"
 
 
-def natural_wrap(text: str, max_chars: int = 24) -> List[str]:
-    """MD원고 HTML용 줄바꿈. 내용을 지우지 않고 공백 위치에서만 24자 안팎으로 끊는다."""
+WRAP_MIN, WRAP_MAX, WRAP_TARGET = 12, 28, 22
+_GOOD_BREAK = re.compile(r"(?:[,，]|고|며|서|면|지만|는데|니까|도록|듯이|라|라서|어서|아서|해서|하고|이고|면서|요|죠|게|어|아|해|워|져|까지|부터|에서|에도|에서도|에게도)$")
+_PARTICLE_BREAK = re.compile(r"(?:을|를|에|으로|로|와|과|도|처럼|보다|만)$")
+_SUBJECT_BREAK = re.compile(r"(?:이|가|은|는)$")  # 주어 뒤는 약하게('손이 / 자주 갈' 방지)
+_BAD_BREAK = re.compile(r"(?:한|된|될|할|던|운|인|의|적인|있는|없는|하는|되는|보이는|좋은|같은|긴|짧은|넓은|큰|작은)$")
+_DEPENDENT_NEXT = ("수", "것", "때", "듯", "만큼", "정도", "중", "뿐", "줄", "데")
+
+
+def _wrap_sentence(words: List[str]) -> List[str]:
     lines = []
+    while words:
+        joined = " ".join(words)
+        if len(joined) <= WRAP_MAX:
+            lines.append(joined)
+            break
+        best, best_score = None, None
+        for i in range(len(words) - 1):
+            head = " ".join(words[: i + 1])
+            tail = " ".join(words[i + 1:])
+            if len(head) > WRAP_MAX:
+                break
+            if len(head) < WRAP_MIN or len(tail) < 6:
+                continue
+            word, nxt = words[i], words[i + 1]
+            score = -abs(len(head) - WRAP_TARGET) * 0.15
+            if _GOOD_BREAK.search(word):
+                score += 4
+            elif _PARTICLE_BREAK.search(word):
+                score += 3
+            elif _SUBJECT_BREAK.search(word):
+                score += 1
+            if _BAD_BREAK.search(word) or re.match(r"^\d", nxt):
+                score -= 4  # 꾸미는 말과 꾸밈받는 말, 숫자와 단위를 떼지 않는다
+            if len(joined) - len(head) - 1 <= WRAP_MAX and len(tail) < 10:
+                score -= 2  # 마지막 줄이 너무 짧게 남지 않게
+            if nxt in _DEPENDENT_NEXT:
+                score -= 6  # '걱정될 / 수 있어요' 방지
+            if best_score is None or score > best_score:
+                best, best_score = i, score
+        if best is None:  # 알맞은 자리가 없으면 최대 길이에서 끊는다
+            best, length = 0, len(words[0])
+            for i in range(1, len(words)):
+                length += 1 + len(words[i])
+                if length > WRAP_MAX:
+                    break
+                best = i
+        lines.append(" ".join(words[: best + 1]))
+        words = words[best + 1:]
+    return lines
+
+
+def natural_wrap(text: str, max_chars: int = 24) -> List[str]:
+    """MD원고 HTML용 줄바꿈 (2026-12-02 MD 요청: 글 흐름과 단어에 따라).
+
+    내용은 지우지 않는다. 새 문장은 새 줄에서 시작하고, 문장 안에서는 14~28자 사이에서
+    쉼표·연결어미·조사 뒤처럼 자연스러운 곳을 골라 끊는다. 꾸미는 말과 꾸밈받는 말은 떼지 않는다.
+    """
+    lines: List[str] = []
     for paragraph in str(text or "").split("\n"):
-        current = ""
-        for word in paragraph.split():
-            candidate = word if not current else current + " " + word
-            if current and len(candidate) > max_chars:
-                lines.append(current)
-                current = word
-            else:
-                current = candidate
-        if current:
-            lines.append(current)
+        for sentence in split_sentences(paragraph):
+            lines.extend(_wrap_sentence(sentence.split()))
     return lines
 
 
@@ -126,6 +182,10 @@ def normalize_recommend_line(text: str) -> str:
     text = re.sub(r"^\s*[▪•\-]\s*", "", compact(text)).rstrip(".。 ")
     if text.endswith("분"):
         return text
+    # AI가 '…원하는 분 벨벳'처럼 '분' 뒤에 단어를 덧붙이면 '분'에서 끝낸다('…분 벨벳 분' 방지).
+    tail = re.match(r"^(.*\S\s분)(?:\s+\S+){1,2}$", text)
+    if tail:
+        return tail.group(1)
     text = re.sub(r"\s*(분께|추천합니다|추천드립니다|권해드립니다|적합합니다|잘 어울립니다|좋습니다)$", "", text).strip()
     return text if text.endswith("분") else text + " 분"
 
@@ -181,6 +241,7 @@ def normalize_copy(raw: Dict[str, Any]) -> Dict[str, Any]:
 
     md_raw = raw.get("md_sections") if isinstance(raw.get("md_sections"), dict) else {}
     tips_raw = raw.get("size_tips") if isinstance(raw.get("size_tips"), dict) else {}
+    point_raw = raw.get("point_comment") if isinstance(raw.get("point_comment"), dict) else {}
     return {
         "material_desc_lines": as_list(raw.get("material_desc_lines")),
         "recommend_lines": [normalize_recommend_line(x) for x in as_list(raw.get("recommend_lines"))],
@@ -188,6 +249,7 @@ def normalize_copy(raw: Dict[str, Any]) -> Dict[str, Any]:
         "faqs": faqs,
         "md_sections": {k: as_list(md_raw.get(k)) for k in MD_KEYS},
         "size_tips": {k: as_list(tips_raw.get(k)) for k in TIP_KEYS},
+        "point_comment": {k: as_list(point_raw.get(k)) for k in POINT_KEYS},
     }
 
 
@@ -196,7 +258,7 @@ def normalize_copy(raw: Dict[str, Any]) -> Dict[str, Any]:
 # ─────────────────────────────────────────────
 def render_text_source(copy: Dict[str, Any]) -> str:
     rec_lines = "".join(f"▪ {x}<br>\n" for x in copy["recommend_lines"])
-    review_lines = "".join(f"{x}<br>\n" for x in copy["review_lines"])
+    review_lines = "".join(f'"{x}"<br>\n' for x in copy["review_lines"])  # 예전 빌더처럼 따옴표로 감싼다
     faq_parts = []
     for idx, faq in enumerate(copy["faqs"]):
         faq_parts.append(f"Q. {faq['q']}<br>\n")
@@ -330,6 +392,20 @@ def render_output(spec: Dict[str, Any], copy: Dict[str, Any]) -> str:
     return assemble_final_output(out_spec, copy)
 
 
+def render_point_comment(display_name: str, point: Dict[str, Any]) -> List[str]:
+    """예전 '포인트 원고(포토샵 작업)' 구성. 비어 있으면 예전처럼 빈 줄 9개."""
+    if not any(point.get(k) for k in POINT_KEYS):
+        return [""] * 9
+    out = ["1. 동영상", ""]
+    for key in POINT_KEYS:
+        out.append(POINT_TITLES[key])
+        if key == "headline" and display_name:
+            out.append(display_name)
+        out.extend(point.get(key) or [])
+        out.append("")
+    return out
+
+
 def assemble_final_output(spec: Dict[str, Any], copy: Dict[str, Any]) -> str:
     display_name = spec.get("display_name") or compact(spec.get("product_name"))
     material_line = compact(spec.get("material"))
@@ -351,7 +427,7 @@ def assemble_final_output(spec: Dict[str, Any], copy: Dict[str, Any]) -> str:
         "○ 포인트 코멘트",
         "-",
     ]
-    lines += [""] * 9
+    lines += render_point_comment(display_name, copy.get("point_comment") or {})
     lines += [
         "-",
         "",

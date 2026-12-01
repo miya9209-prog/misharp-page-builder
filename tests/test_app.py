@@ -41,7 +41,9 @@ class AppFlowTests(unittest.TestCase):
         self.assertTrue(any("OpenAI 키" in w.value for w in at.warning))
 
     def test_full_flow_with_fake_ai(self):
-        fake = FakeClient(EXTRACTED, json.loads(json.dumps(COPY_RAW)), {"value": ["다시 쓴 선택 이유입니다."]})
+        point = {"headline": ["가볍게 걸쳐도 단정한 니트", "울 텐셀의 은은한 광택"], "fabric_cut": ["은은한 광택이 도는 표면"],
+                 "detail_cut": ["깔끔한 라운드넥"], "appeal": ["출근룩에 손이 가는 니트"]}
+        fake = FakeClient(EXTRACTED, json.loads(json.dumps(COPY_RAW)), point, {"value": ["다시 쓴 선택 이유입니다."]})
         core.llm.make_client = lambda key: fake
 
         at = AppTest.from_file(APP, default_timeout=60)
@@ -61,6 +63,8 @@ class AppFlowTests(unittest.TestCase):
         self.assertIn("선택 이유 문단.", at.text_area(key="edit_md_choice").value)
         output = at.code[0].value
         self.assertIn("상품명 : 보송 라운드 니트 (2 color)", output)
+        self.assertIn("2. 헤드라인\n보송 라운드 니트 (2 color)\n가볍게 걸쳐도 단정한 니트", output)
+        self.assertIn('"품이 넉넉해 셔츠를 받쳐 입기 좋아요."<br>', output)
 
         # ③ 직접 수정 → 출력에 바로 반영
         at.text_area(key="edit_md_fit").input("가슴둘레 112cm를 평소 니트와 비교해 보세요.").run()
@@ -71,7 +75,8 @@ class AppFlowTests(unittest.TestCase):
         self.assertFalse(at.exception)
         self.assertEqual(at.text_area(key="edit_md_choice").value, "다시 쓴 선택 이유입니다.")
         self.assertIn("가슴둘레 112cm를 평소", at.text_area(key="edit_md_fit").value)
-        self.assertEqual(len(fake.calls), 3)
+        self.assertEqual(len(fake.calls), 4)  # 자료 읽기, 원고, 포인트 코멘트, 다시 쓰기
+        self.assertEqual(at.text_area(key="edit_point_headline").value, "가볍게 걸쳐도 단정한 니트\n울 텐셀의 은은한 광택")
 
         # 새 상품 시작 → 비워짐
         next(b for b in at.button if b.label == "새 상품 시작").click().run()

@@ -15,7 +15,9 @@ from core import ai, checks
 from core.doc_reader import SUPPORTED_EXTENSIONS, DocReadError, read_document
 from core.exporter import result_to_hwp_bytes, safe_file_stem
 from core.llm import LLMError, image_to_data_url, make_client
-from core.templates import MD_KEYS, MD_TITLES, TIP_HEADERS, TIP_KEYS, apply_color_count_to_name, render_output
+from core.templates import (
+    MD_KEYS, MD_TITLES, POINT_KEYS, POINT_TITLES, TIP_HEADERS, TIP_KEYS, apply_color_count_to_name, render_output,
+)
 
 st.set_page_config(page_title="PAGE BUILDER", page_icon="📝", layout="wide")
 
@@ -101,6 +103,8 @@ def apply_pending() -> None:
             SS[f"edit_md_{key}"] = "\n".join(copy["md_sections"][key])
         for key in TIP_KEYS:
             SS[f"edit_tip_{key}"] = "\n".join(copy["size_tips"][key])
+        for key in POINT_KEYS:
+            SS[f"edit_point_{key}"] = "\n".join(copy.get("point_comment", {}).get(key, []))
         for i in range(4):
             faq = copy["faqs"][i] if i < len(copy["faqs"]) else {"q": "", "a": ""}
             SS[f"edit_faq_q{i}"] = faq["q"]
@@ -119,6 +123,7 @@ def current_copy() -> Dict[str, Any]:
     raw = {part: _lines(SS.get(f"edit_{part}", "")) for part in PARTS_SIMPLE}
     raw["md_sections"] = {k: _lines(SS.get(f"edit_md_{k}", "")) for k in MD_KEYS}
     raw["size_tips"] = {k: _lines(SS.get(f"edit_tip_{k}", "")) for k in TIP_KEYS}
+    raw["point_comment"] = {k: _lines(SS.get(f"edit_point_{k}", "")) for k in POINT_KEYS}
     raw["faqs"] = [{"q": SS.get(f"edit_faq_q{i}", ""), "a": SS.get(f"edit_faq_a{i}", "")} for i in range(4)]
     return normalize_copy(raw)
 
@@ -305,7 +310,7 @@ if st.button("원고 만들기" if SS.copy is None else "원고 처음부터 다
         if photos and not work_spec["visual_details"] and SS.visual_photo_ids != photo_ids:
             work_spec["visual_details"] = ai.read_visual_details(client, model(), photo_urls(photos[:MAX_PHOTOS]))
             SS.visual_photo_ids = photo_ids
-        return work_spec, ai.generate_reviewed(client, model(), work_spec, additional)
+        return work_spec, ai.generate_full(client, model(), work_spec, additional)
 
     result = run_ai("원고를 쓰고 자동 점검 후 다듬는 중입니다... (40초~1분 30초)", _generate)
     if result:
@@ -335,7 +340,13 @@ if SS.copy is not None:
                     SS.pending_copy = new_copy
                     st.rerun()
 
-    tab_md, tab_rec, tab_faq, tab_mat = st.tabs(["MD원고", "추천·체크포인트", "FAQ", "소재설명·사이즈팁"])
+    tab_point, tab_md, tab_rec, tab_faq, tab_mat = st.tabs(["포인트 코멘트", "MD원고", "추천·체크포인트", "FAQ", "소재설명·사이즈팁"])
+    with tab_point:
+        st.caption("포토샵 이미지에 올라가는 짧은 문구입니다. 헤드라인 첫 줄에는 상품명이 자동으로 붙습니다. '1. 동영상'은 빈칸으로 나갑니다.")
+        for key in POINT_KEYS:
+            st.markdown(f"**{POINT_TITLES[key]}**")
+            st.text_area(POINT_TITLES[key], key=f"edit_point_{key}", height=80, label_visibility="collapsed")
+        rewrite_box("point_comment", "point")
     with tab_md:
         for key in MD_KEYS:
             st.markdown(f"**{MD_TITLES[key]}**")
@@ -345,7 +356,7 @@ if SS.copy is not None:
         st.markdown("**✓ 이런 분께 추천해요!** (4줄, '~분'으로 끝)")
         st.text_area("추천", key="edit_recommend_lines", height=130, label_visibility="collapsed")
         rewrite_box("recommend_lines", "rec")
-        st.markdown("**✓ 착용 전 체크 포인트** (4줄)")
+        st.markdown("**✓ 착용 전 체크 포인트** (4줄, 출력할 때 따옴표가 붙습니다)")
         st.text_area("체크포인트", key="edit_review_lines", height=150, label_visibility="collapsed")
         rewrite_box("review_lines", "rev")
     with tab_faq:

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from core.templates import MD_KEYS, TIP_KEYS
+from core.templates import MD_KEYS, POINT_KEYS, TIP_KEYS
 
 
 def _str() -> Dict[str, Any]:
@@ -71,11 +71,16 @@ WRITER_NOTES = _obj({
 
 COPY_SCHEMA = _obj({"writer_notes": WRITER_NOTES, **COPY_PARTS})
 
+# '○ 포인트 코멘트'(예전 '포인트 원고(포토샵 작업)')는 본문 원고에 영향을 주지 않도록 따로 만든다.
+POINT_SCHEMA = _obj({k: _str_list() for k in POINT_KEYS})
+
 
 def part_schema(part: str) -> Dict[str, Any]:
     """섹션 하나만 다시 쓸 때 쓰는 스키마. part 예: 'faqs', 'md_sections.choice'."""
     if part.startswith("md_sections."):
         return _obj({"value": _str_list()})
+    if part == "point_comment":
+        return _obj({"value": POINT_SCHEMA})
     return _obj({"value": COPY_PARTS[part]})
 
 

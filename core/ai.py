@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy as _copy
 import json
+import logging
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -13,12 +14,15 @@ from core.templates import (
     DEFAULT_TARGET,
     DEFAULT_WASHING,
     MD_KEYS,
+    POINT_KEYS,
     TIP_KEYS,
     compact,
     extract_lines_with_digits,
     normalize_copy,
     split_ai_copy,
 )
+
+log = logging.getLogger("page_builder")
 
 # 화면 입력 칸 (키, 라벨). 순서가 곧 화면 순서다.
 SPEC_FIELDS: List[Tuple[str, str]] = [
@@ -151,6 +155,8 @@ def trim_copy(copy: Dict[str, Any]) -> Dict[str, Any]:
     for key, n in LIMITS.items():
         out[key] = out[key][:n]
     out["size_tips"] = {k: v[:2] for k, v in out["size_tips"].items()}
+    point = out.get("point_comment") or {}
+    out["point_comment"] = {k: (point.get(k) or [])[: 2 if k == "headline" else 3] for k in POINT_KEYS}
     return out
 
 
@@ -179,11 +185,36 @@ def generate_reviewed(client, model: str, spec: Dict[str, Any], additional_reque
         fixed = fix_issues(client, model, spec, copy, issues)
     except Exception:  # 다듬기 실패는 원고를 버릴 이유가 아니다
         return copy
-    return fixed if len(checks.auto_fix_issues(fixed, spec)) < len(issues) else copy
+    best = fixed if len(checks.auto_fix_issues(fixed, spec)) < len(issues) else copy
+    return best
 
 
-def copy_to_raw(copy: Dict[str, Any]) -> Dict[str, Any]:
-    return {
+def generate_point_comment(client, model: str, spec: Dict[str, Any]) -> Dict[str, List[str]]:
+    """'○ 포인트 코멘트'(예전 '포인트 원고(포토샵 작업)'). 본문 원고와 따로 만든다."""
+    raw = call_json(
+        client,
+        model=model,
+        system=prompts.GENERATE_SYSTEM,
+        user_text=prompts.point_user_text(spec_for_prompt(spec)),
+        schema=schemas.POINT_SCHEMA,
+        schema_name="point_comment",
+        temperature=0.6,
+    )
+    return trim_copy(normalize_copy({"point_comment": raw}))["point_comment"]
+
+
+def generate_full(client, model: str, spec: Dict[str, Any], additional_request: str = "") -> Dict[str, Any]:
+    """본문 원고(자동 점검·다듬기 포함) + 포인트 코멘트. 포인트 코멘트가 실패해도 본문은 그대로 돌려준다."""
+    copy = generate_reviewed(client, model, spec, additional_request)
+    try:
+        copy["point_comment"] = generate_point_comment(client, model, spec)
+    except Exception:
+        log.warning("포인트 코멘트 생성 실패", exc_info=True)
+    return copy
+
+
+def copy_to_raw(copy: Dict[str, Any], with_point: bool = False) -> Dict[str, Any]:
+    raw = {
         "material_desc_lines": copy["material_desc_lines"],
         "recommend_lines": copy["recommend_lines"],
         "review_lines": copy["review_lines"],
@@ -191,6 +222,9 @@ def copy_to_raw(copy: Dict[str, Any]) -> Dict[str, Any]:
         "md_sections": {k: copy["md_sections"][k] for k in MD_KEYS},
         "size_tips": {k: copy["size_tips"][k] for k in TIP_KEYS},
     }
+    if with_point:
+        raw["point_comment"] = copy.get("point_comment") or {}
+    return raw
 
 
 def get_part(copy: Dict[str, Any], part: str):
@@ -200,7 +234,7 @@ def get_part(copy: Dict[str, Any], part: str):
 
 
 def set_part(copy: Dict[str, Any], part: str, value) -> Dict[str, Any]:
-    out = _copy.deepcopy(copy_to_raw(copy))
+    out = _copy.deepcopy(copy_to_raw(copy, with_point=True))
     if part.startswith("md_sections."):
         out["md_sections"][part.split(".", 1)[1]] = value
     else:
@@ -237,7 +271,9 @@ def fix_issues(client, model: str, spec: Dict[str, Any], copy: Dict[str, Any], i
         schema_name="detail_page_copy",
         temperature=0.3,
     )
-    return trim_copy(normalize_copy(raw))
+    fixed = trim_copy(normalize_copy(raw))
+    fixed["point_comment"] = copy.get("point_comment") or fixed["point_comment"]  # 포인트 코멘트는 그대로 둔다
+    return fixed
 
 
 # ─────────────────────────────────────────────

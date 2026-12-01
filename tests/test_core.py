@@ -84,6 +84,71 @@ class TemplateTests(unittest.TestCase):
         self.assertTrue(html.endswith("(단위: cm)"))
 
 
+class VelvetFeedbackTests(unittest.TestCase):
+    """2026-12-02 벨벳 스커트 MD 빨간 글씨 수정사항."""
+
+    def test_checkpoint_lines_are_quoted(self):
+        out = render_output(SPEC, normalize_copy(COPY_RAW))
+        self.assertIn('"품이 넉넉해 셔츠를 받쳐 입기 좋아요."<br>', out)
+
+    def test_point_comment_block(self):
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["point_comment"] = {"headline": ["차분한 벨벳의 결", "롱 H라인의 단정함"], "fabric_cut": ["결이 은은한 벨벳"],
+                                "detail_cut": ["앞 5포켓 디테일"], "appeal": ["출근부터 모임까지"]}
+        out = render_output(SPEC, normalize_copy(raw))
+        block = out[out.index("○ 포인트 코멘트"):out.index("텍스트 소스")]
+        for marker in ("1. 동영상", "2. 헤드라인\n보송 라운드 니트 (2 color)\n차분한 벨벳의 결", "3. (원단컷)\n결이 은은한 벨벳",
+                       "4. (디테일컷)", "5. (핵심어필 포인트)\n출근부터 모임까지"):
+            self.assertIn(marker, block)
+        empty = render_output(SPEC, normalize_copy(COPY_RAW))
+        self.assertIn("○ 포인트 코멘트\n-\n" + "\n" * 9 + "-", empty)  # 비어 있으면 예전처럼 빈 줄 9개
+
+    def test_natural_wrap_keeps_phrases(self):
+        from core.templates import natural_wrap
+        lines = natural_wrap("H라인이라 보폭이 걱정될 수 있어요. 뒷중심 트임을 넣어 롱 기장에서도 걸음에 여유를 챙겼습니다.")
+        self.assertEqual(lines[0], "H라인이라 보폭이 걱정될 수 있어요.")  # 새 문장은 새 줄
+        self.assertTrue(any("뒷중심 트임" in l for l in lines))
+        lines = natural_wrap("하루 종일 입을 스커트라면 실용성도 중요합니다. 앞 지퍼와 단추 여밈, 5포켓과 벨트고리까지 갖춰 출근부터 저녁 모임까지 손이 자주 갈 구성입니다.")
+        self.assertEqual(lines[0], "하루 종일 입을 스커트라면 실용성도 중요합니다.")
+        self.assertTrue(all(len(l) <= 28 for l in lines))
+        self.assertEqual(" ".join(lines).replace("  ", " "), "하루 종일 입을 스커트라면 실용성도 중요합니다. 앞 지퍼와 단추 여밈, 5포켓과 벨트고리까지 갖춰 출근부터 저녁 모임까지 손이 자주 갈 구성입니다.")
+
+    def test_hwp_header_is_table(self):
+        out = render_output(SPEC, normalize_copy(COPY_RAW))
+        xml = zipfile.ZipFile(io.BytesIO(result_to_hwp_bytes(out))).read("word/document.xml").decode("utf-8")
+        self.assertEqual(xml.count("<w:tbl>"), 1)
+        self.assertEqual(xml.count("<w:tr"), 5)  # 컬러·사이즈·소재·소재설명·제조국
+        self.assertIn("부드러운 촉감입니다.", xml)
+
+    def test_size_tip_variety(self):
+        velvet = {"size_tips": {
+            "55": ["허리는 안정적으로 맞고 H라인이 다리 라인을 따라 곧게 떨어집니다.", "톤 다운된 그레이가 차분합니다."],
+            "66": ["허리와 힙에 과한 끼임 없이 단정히 맞고, 곧은 실루엣이 깔끔합니다.", "뒤 트임 덕분에 계단 오를 때도 편합니다."],
+            "66half": ["허리선은 안정적으로 감기고, 힙선은 H라인을 따라 매끈하게 내려옵니다.", "니트를 넣어 입어도 깔끔합니다."],
+            "77": ["허리를 안정감 있게 잡아 주고 전체 실루엣은 곧게 떨어집니다.", "긴 이동에도 보폭에 여유가 있습니다."]}}
+        joined = " ".join(checks.check_size_tip_variety(velvet))
+        self.assertIn("허리", joined)
+        self.assertIn("곧", joined)
+        self.assertEqual(checks.check_size_tip_variety(normalize_copy(COPY_RAW)), [])
+
+    def test_recommend_tail_repaired(self):
+        from core.templates import normalize_recommend_line
+        self.assertEqual(normalize_recommend_line("차분한 광택의 고급스런 질감을 원하는 분 벨벳"), "차분한 광택의 고급스런 질감을 원하는 분")
+        self.assertEqual(normalize_recommend_line("출근과 모임을 하나로 잇고 싶은 분 오피스룩 스커트"), "출근과 모임을 하나로 잇고 싶은 분")
+        self.assertEqual(normalize_recommend_line("보온을 챙기고 싶은"), "보온을 챙기고 싶은 분")
+
+    def test_generate_full_adds_point_and_fix_keeps_it(self):
+        point = {"headline": ["a", "b"], "fabric_cut": ["c"], "detail_cut": ["d"], "appeal": ["e"]}
+        client = FakeClient(json.loads(json.dumps(COPY_RAW)), point)
+        copy = ai.generate_full(client, "gpt-5", SPEC, "")
+        self.assertEqual(copy["point_comment"]["headline"], ["a", "b"])
+        self.assertNotIn("point_comment", client.calls[0]["messages"][1]["content"].split("[작성할 항목과 규칙]")[1][:50])
+        fixed = ai.fix_issues(FakeClient(json.loads(json.dumps(COPY_RAW))), "gpt-5", SPEC, copy, ["x"])
+        self.assertEqual(fixed["point_comment"]["headline"], ["a", "b"])
+        rewritten = ai.rewrite_part(FakeClient({"value": ["새 문단"]}), "gpt-5", SPEC, copy, "md_sections.choice", "")
+        self.assertEqual(rewritten["point_comment"]["headline"], ["a", "b"])
+
+
 class DocReaderTests(unittest.TestCase):
     def test_docx_with_table(self):
         from docx import Document

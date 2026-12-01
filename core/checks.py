@@ -306,15 +306,69 @@ def check_duplicate_sentences(copy: Dict[str, Any]) -> List[str]:
     return issues
 
 
+# ── 2026-12-02 MD 지적: 사이즈팁 4개가 '허리…맞고' + '곧게 떨어진다'로 반복, 추천 문장 '…분 벨벳 분' ─────
+_TIP_IGNORE_STEMS = {"입", "좋", "있", "없", "하", "느", "체형", "정도", "더", "잘", "수", "때", "것", "편", "이", "그", "부담", "여유"}
+_TIP_STEM_ENDINGS = re.compile(r"(?:게|은|는|고|며|어|아|이|히|하게|하고|해)$")
+
+
+def _tip_stem(word: str) -> str:
+    word = _JOSA.sub("", word)
+    if len(word) >= 3:
+        return word[:2]
+    return _TIP_STEM_ENDINGS.sub("", word) or word
+
+
+def check_size_tip_variety(copy: Dict[str, Any]) -> List[str]:
+    """같은 이야기가 3개 이상의 체형 팁에 나오면 반복이다(예: 허리 4번, 곧게 3번)."""
+    tips = copy.get("size_tips", {})
+    stems_per_tip = []
+    first_stems = []
+    for key in TIP_KEYS:
+        lines = tips.get(key, [])
+        words = re.findall(r"[가-힣]{2,}", " ".join(lines))
+        stems_per_tip.append({_tip_stem(w) for w in words} - _TIP_IGNORE_STEMS)
+        first = re.findall(r"[가-힣]{2,}", lines[0]) if lines else []
+        first_stems.append(_tip_stem(first[0]) if first else "")
+    issues = []
+    counts: Dict[str, int] = {}
+    for stems in stems_per_tip:
+        for stem in stems:
+            counts[stem] = counts.get(stem, 0) + 1
+    repeated = sorted(stem for stem, n in counts.items() if n >= 3 and len(stem) >= 1 and stem not in _TIP_IGNORE_STEMS)
+    if repeated:
+        issues.append(f"사이즈팁: '{', '.join(repeated)}' 이야기가 3개 이상의 체형에 반복됩니다. 한 체형에만 두고 나머지는 다른 착용 설명으로 바꿔 주세요.")
+    starts = [s for s in first_stems if s]
+    if starts and max(starts.count(s) for s in set(starts)) >= 3:
+        issues.append("사이즈팁: 여러 체형의 첫 문장이 같은 부위 이야기로 시작합니다. 체형마다 다른 포인트로 시작해 주세요.")
+    return issues
+
+
+def check_recommend_tail(copy: Dict[str, Any]) -> List[str]:
+    return [f"추천 문장 끝에 단어가 덧붙었습니다('…분 ○○ 분'): {line}"
+            for line in copy.get("recommend_lines", []) if re.search(r"\s분\s+\S+(?:\s+\S+)?\s분$", line)]
+
+
+def check_point_comment(copy: Dict[str, Any]) -> List[str]:
+    """포인트 코멘트(포토샵 문구)에도 같은 말투 기준을 적용한다. 참고용."""
+    issues = []
+    for key, lines in (copy.get("point_comment") or {}).items():
+        for line in lines:
+            if CM.search(line) or SPEC_NARRATION.search(line) or INVENTED_MECHANISM.search(line) or CARE_WORDS.search(line):
+                issues.append(f"포인트 코멘트: cm·스펙표 말투·세탁 이야기는 빼 주세요 — {line}")
+    return issues
+
+
 # 자동으로 한 번 더 다듬을 때 기준이 되는 점검(컬러·반복 경고는 참고용이라 제외)
 def auto_fix_issues(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     return (check_counts(copy) + check_measurements(copy, spec) + check_claims(copy, spec)
             + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec)
-            + check_conversational_cm(copy) + check_faq_logic(copy, spec) + check_duplicate_sentences(copy))
+            + check_conversational_cm(copy) + check_faq_logic(copy, spec) + check_duplicate_sentences(copy)
+            + check_size_tip_variety(copy) + check_recommend_tail(copy))
 
 
 def review_copy(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     return (check_counts(copy) + check_measurements(copy, spec) + check_colors(copy, spec) + check_claims(copy, spec)
             + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec)
             + check_conversational_cm(copy) + check_faq_logic(copy, spec) + check_duplicate_sentences(copy)
+            + check_size_tip_variety(copy) + check_recommend_tail(copy) + check_point_comment(copy)
             + check_repetition(copy, spec))
