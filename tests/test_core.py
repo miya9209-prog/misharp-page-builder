@@ -160,6 +160,45 @@ class VelvetFeedbackTests(unittest.TestCase):
         self.assertEqual(rewritten["point_comment"]["headline"], ["a", "b"])
 
 
+class VelvetTest2Tests(unittest.TestCase):
+    """2026-12-02 벨벳 스커트 2차 테스트 빨간 글씨."""
+
+    def test_faq_answer_lines_break_with_indent(self):
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["faqs"][0]["a"] = "아니요, 그레이 컬러와 세로 골 조직감이라 톤이 차분하게 떨어져요. 광택보다 결이 잔잔하게 보여 일상 착장에도 부담이 적습니다."
+        out = render_output(SPEC, normalize_copy(raw))
+        self.assertIn("A. 아니요, 그레이 컬러와 세로 골 조직감이라<br>\n&nbsp;&nbsp;&nbsp;&nbsp;톤이 차분하게 떨어져요.<br>", out)
+        self.assertIn("&nbsp;&nbsp;&nbsp;&nbsp;광택보다", out)  # 새 문장은 새 줄
+
+    def test_hwp_wraps_long_html_lines_without_changing_html(self):
+        from core.exporter import HWP_LINE_WIDTH, _display_width, wrap_for_hwp
+        line = "	" * 8 + "<p>S 허리둘레 70 / 힙둘레 90 / 총길이 87<br>M 허리둘레 74 / 힙둘레 94 / 총길이 87.5<br>L 허리둘레 78 / 힙둘레 98 / 총길이 88 (단위: cm)</p>"
+        parts = wrap_for_hwp(line)
+        self.assertEqual(len(parts), 3)
+        self.assertTrue(all(_display_width(p) <= HWP_LINE_WIDTH for p in parts))
+        self.assertEqual(" ".join(p.strip() for p in parts).replace("<br> ", "<br>"), line.strip())
+        link = '<link href="http://netdna.bootstrapcdn.com/font-awesome/4.3.0/css/font-awesome.min.css" rel="stylesheet" type="text/css">'
+        self.assertTrue(wrap_for_hwp(link)[0].startswith('<link href="http'))  # '<link'만 덩그러니 남기지 않는다
+
+    def test_odd_words_and_dangling_headline(self):
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["md_sections"]["fabric"] = ["결 방향에 따라 은은한 표정이 살아나요."]
+        self.assertTrue(checks.check_odd_words(normalize_copy(raw)))
+        point = {"point_comment": {"headline": ["세로 골이 살아난 그레이 H라인", "무릎 아래로 단정하게 떨어지는"],
+                                   "fabric_cut": ["면·레이온·폴리 혼방의 차분한 표정"], "detail_cut": [], "appeal": []}}
+        joined = " ".join(checks.check_point_comment(point))
+        self.assertIn("순서가 뒤바뀐", joined)
+        self.assertIn("표정", joined)
+
+    def test_point_comment_retries_once_when_flagged(self):
+        bad = {"headline": ["세로 골이 살아난 그레이 H라인", "무릎 아래로 단정하게 떨어지는"], "fabric_cut": ["a"], "detail_cut": ["b"], "appeal": ["c"]}
+        good = {"headline": ["벨벳은 부담스럽다는 분께", "차분하게 입는 벨벳 롱스커트예요"], "fabric_cut": ["a"], "detail_cut": ["b"], "appeal": ["c"]}
+        client = FakeClient(bad, good)
+        point = ai.generate_point_comment(client, "gpt-5", SPEC)
+        self.assertEqual(point["headline"], good["headline"])
+        self.assertIn("지난번 결과의 문제", client.calls[1]["messages"][1]["content"])
+
+
 class DocReaderTests(unittest.TestCase):
     def test_docx_with_table(self):
         from docx import Document

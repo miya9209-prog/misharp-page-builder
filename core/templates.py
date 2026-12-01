@@ -257,13 +257,24 @@ def normalize_copy(raw: Dict[str, Any]) -> Dict[str, Any]:
 # ─────────────────────────────────────────────
 # HTML 블록
 # ─────────────────────────────────────────────
+FAQ_INDENT = "&nbsp;&nbsp;&nbsp;&nbsp;"  # 예전 빌더 규칙: A 문장이 줄바꿈될 때 들여맞춤
+
+
+def _faq_block(prefix: str, text: str) -> str:
+    """FAQ 한 항목. 한 줄에 몰아 붙이지 않고(2026-12-02 MD: '보기 힘들게 글자를 붙여놨다')
+    문장마다 줄을 바꾸고, 긴 문장은 자연스러운 자리에서 끊은 뒤 둘째 줄부터 들여맞춘다."""
+    lines = natural_wrap(text) or [""]
+    out = [prefix + lines[0]] + [FAQ_INDENT + line for line in lines[1:]]
+    return "".join(line + "<br>\n" for line in out)
+
+
 def render_text_source(copy: Dict[str, Any]) -> str:
     rec_lines = "".join(f"▪ {x}<br>\n" for x in copy["recommend_lines"])
     review_lines = "".join(f'"{x}"<br>\n' for x in copy["review_lines"])  # 예전 빌더처럼 따옴표로 감싼다
     faq_parts = []
     for idx, faq in enumerate(copy["faqs"]):
-        faq_parts.append(f"Q. {faq['q']}<br>\n")
-        faq_parts.append(f"A. {faq['a']}<br>\n")
+        faq_parts.append(_faq_block("Q. ", faq["q"]))
+        faq_parts.append(_faq_block("A. ", faq["a"]))
         if idx < len(copy["faqs"]) - 1:
             faq_parts.append("<br>\n")
     return (

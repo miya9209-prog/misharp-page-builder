@@ -81,6 +81,59 @@ def _split_header(line: str):
     return None
 
 
+# ── 긴 줄 나누기 (2026-12-02 MD: HTML 줄들이 '한 줄에 다 넣으라는 명령이 들어간 듯' 몰려 보임) ──
+# 한글 A4 한 줄(돋움 10pt)에 한글 약 45자 = 폭 90. 여유를 두고 84에서 나눈다.
+HWP_LINE_WIDTH = 84
+TAB_AS_SPACES = "  "  # 들여쓰기 탭 하나가 한글에서 1.27cm씩 먹어 줄이 일찍 넘어가므로 공백 2칸으로
+
+
+def _display_width(text: str) -> int:
+    return sum(2 if ord(ch) > 0x2E80 else 1 for ch in text)
+
+
+def _break_points(body: str) -> list:
+    """끊어도 HTML 결과가 바뀌지 않는 자리: 따옴표 밖의 공백, style 값 안의 '; ' 뒤, '<br>' 뒤."""
+    points, in_quote = [], False
+    for i, ch in enumerate(body):
+        if ch == '"':
+            in_quote = not in_quote
+        elif ch == " " and (not in_quote or body[i - 1] == ";"):
+            points.append(i)
+        elif body.endswith("<br>", 0, i + 1) and i + 1 < len(body):
+            points.append(i + 1)
+    return points
+
+
+def wrap_for_hwp(line: str) -> list:
+    """HWP에서 보기 좋게 긴 줄을 여러 줄로 나눈다. 공백·<br> 자리에서만 나누므로 쇼핑몰에 붙여 넣은 HTML 결과는 같다.
+    TXT 다운로드는 그대로 둔다."""
+    stripped = line.lstrip("\t")
+    indent = TAB_AS_SPACES * (len(line) - len(stripped))
+    if _display_width(indent + stripped) <= HWP_LINE_WIDTH:
+        return [indent + stripped]
+    out, rest, first = [], stripped, True
+    while rest:
+        prefix = indent if first else indent + "  "
+        if _display_width(prefix + rest) <= HWP_LINE_WIDTH:
+            out.append(prefix + rest)
+            break
+        points = _break_points(rest)
+        fitting = [p for p in points if _display_width(prefix + rest[:p]) <= HWP_LINE_WIDTH]
+        br_points = [p for p in fitting if rest[:p].endswith("<br>")]
+        cut = (br_points or fitting or [None])[-1]  # '<br>' 뒤에서 끊는 것을 우선
+        if cut is not None and _display_width(rest[:cut]) < 20:
+            # '<link' 처럼 너무 짧게 남으면, 긴 주소를 그대로 둔 채 그다음 자리에서 끊는다
+            later = [p for p in points if p > cut and _display_width(rest[:p]) >= 20]
+            cut = later[0] if later else None
+        if cut is None:  # 끊을 자리가 없으면(긴 주소 등) 그대로 둔다
+            out.append(prefix + rest)
+            break
+        out.append(prefix + rest[:cut].rstrip())
+        rest = rest[cut:].lstrip()
+        first = False
+    return out
+
+
 def result_to_hwp_bytes(result_text: str) -> bytes:
     doc = Document()
     style = doc.styles["Normal"]
@@ -120,7 +173,8 @@ def result_to_hwp_bytes(result_text: str) -> bytes:
             add_plain()
             add_plain()
             continue
-        add_plain(line)
+        for part in wrap_for_hwp(line):
+            add_plain(part)
 
     bio = io.BytesIO()
     doc.save(bio)

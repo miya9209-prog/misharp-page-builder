@@ -190,17 +190,31 @@ def generate_reviewed(client, model: str, spec: Dict[str, Any], additional_reque
 
 
 def generate_point_comment(client, model: str, spec: Dict[str, Any]) -> Dict[str, List[str]]:
-    """'○ 포인트 코멘트'(예전 '포인트 원고(포토샵 작업)'). 본문 원고와 따로 만든다."""
-    raw = call_json(
-        client,
-        model=model,
-        system=prompts.GENERATE_SYSTEM,
-        user_text=prompts.point_user_text(spec_for_prompt(spec)),
-        schema=schemas.POINT_SCHEMA,
-        schema_name="point_comment",
-        temperature=0.6,
-    )
-    return trim_copy(normalize_copy({"point_comment": raw}))["point_comment"]
+    """'○ 포인트 코멘트'(예전 '포인트 원고(포토샵 작업)'). 본문 원고와 따로 만든다.
+    점검(어색한 말, 꾸미는 말로 끝나는 헤드라인 등)에 걸리면 한 번만 다시 쓴다."""
+    from core import checks
+
+    def ask(extra: str = "") -> Dict[str, List[str]]:
+        raw = call_json(
+            client,
+            model=model,
+            system=prompts.GENERATE_SYSTEM,
+            user_text=prompts.point_user_text(spec_for_prompt(spec)) + extra,
+            schema=schemas.POINT_SCHEMA,
+            schema_name="point_comment",
+            temperature=0.6,
+        )
+        return trim_copy(normalize_copy({"point_comment": raw}))["point_comment"]
+
+    point = ask()
+    issues = checks.check_point_comment({"point_comment": point})
+    if not issues:
+        return point
+    try:
+        retry = ask("\n[지난번 결과의 문제 — 이번에는 고쳐서 다시 쓴다]\n" + "\n".join("- " + x for x in issues))
+    except Exception:
+        return point
+    return retry if len(checks.check_point_comment({"point_comment": retry})) < len(issues) else point
 
 
 def generate_full(client, model: str, spec: Dict[str, Any], additional_request: str = "") -> Dict[str, Any]:

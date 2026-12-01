@@ -350,13 +350,29 @@ def check_recommend_tail(copy: Dict[str, Any]) -> List[str]:
 
 
 def check_point_comment(copy: Dict[str, Any]) -> List[str]:
-    """포인트 코멘트(포토샵 문구)에도 같은 말투 기준을 적용한다. 참고용."""
+    """포인트 코멘트(포토샵 문구)에도 같은 말투 기준을 적용한다."""
     issues = []
-    for key, lines in (copy.get("point_comment") or {}).items():
+    point = copy.get("point_comment") or {}
+    for key, lines in point.items():
         for line in lines:
             if CM.search(line) or SPEC_NARRATION.search(line) or INVENTED_MECHANISM.search(line) or CARE_WORDS.search(line):
                 issues.append(f"포인트 코멘트: cm·스펙표 말투·세탁 이야기는 빼 주세요 — {line}")
+            if ODD_WORDS.search(line):
+                issues.append(f"포인트 코멘트: 옷에 '표정' 같은 어색한 말은 빼 주세요 — {line}")
+    for line in point.get("headline", []):
+        # 2026-12-02 MD: '무릎 아래로 단정하게 떨어지는' — 꾸미는 말로 끝나 순서가 뒤바뀐 것처럼 읽힘
+        if HEADLINE_DANGLING.search(line):
+            issues.append(f"포인트 코멘트 헤드라인: 꾸미는 말로 끝나 다음 줄과 순서가 뒤바뀐 것처럼 읽힙니다 — {line}")
     return issues
+
+
+ODD_WORDS = re.compile(r"표정")
+HEADLINE_DANGLING = re.compile(r"(?:는|은|한|된|던|난|진|운|인|운|할|될)$")
+
+
+def check_odd_words(copy: Dict[str, Any]) -> List[str]:
+    return [f"{where}: 옷·원단에 '표정'이라는 말은 어색합니다(MD 지적) — {line}"
+            for where, line in _located_lines(copy) if ODD_WORDS.search(line)]
 
 
 # 자동으로 한 번 더 다듬을 때 기준이 되는 점검(컬러·반복 경고는 참고용이라 제외)
@@ -364,12 +380,12 @@ def auto_fix_issues(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     return (check_counts(copy) + check_measurements(copy, spec) + check_claims(copy, spec)
             + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec)
             + check_conversational_cm(copy) + check_faq_logic(copy, spec) + check_duplicate_sentences(copy)
-            + check_size_tip_variety(copy) + check_recommend_tail(copy))
+            + check_size_tip_variety(copy) + check_recommend_tail(copy) + check_odd_words(copy))
 
 
 def review_copy(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     return (check_counts(copy) + check_measurements(copy, spec) + check_colors(copy, spec) + check_claims(copy, spec)
             + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec)
             + check_conversational_cm(copy) + check_faq_logic(copy, spec) + check_duplicate_sentences(copy)
-            + check_size_tip_variety(copy) + check_recommend_tail(copy) + check_point_comment(copy)
+            + check_size_tip_variety(copy) + check_recommend_tail(copy) + check_odd_words(copy) + check_point_comment(copy)
             + check_repetition(copy, spec))
