@@ -168,7 +168,8 @@ class VelvetTest2Tests(unittest.TestCase):
         raw = json.loads(json.dumps(COPY_RAW))
         raw["faqs"][0]["a"] = "아니요, 그레이 컬러와 세로 골 조직감이라 톤이 차분하게 떨어져요. 광택보다 결이 잔잔하게 보여 일상 착장에도 부담이 적습니다."
         out = render_output(SPEC, normalize_copy(raw))
-        self.assertIn("A. 아니요, 그레이 컬러와 세로 골 조직감이라<br>\n톤이 차분하게 떨어져요.<br>\n광택보다", out)  # 새 문장은 새 줄
+        # 5차: 문장마다 한 줄, 문장 안에서는 자르지 않는다('A는 2줄이면 된다')
+        self.assertIn("A. 아니요, 그레이 컬러와 세로 골 조직감이라 톤이 차분하게 떨어져요.<br>\n광택보다 결이 잔잔하게 보여 일상 착장에도 부담이 적습니다.<br>", out)
         self.assertNotIn("&nbsp;", out)  # MD 4차: 들여쓰기 소스 없이 <br>만
 
     def test_hwp_wraps_long_html_lines_without_changing_html(self):
@@ -405,7 +406,8 @@ class CheckTests(unittest.TestCase):
         self.assertIn("FAQ: cm", joined)
         self.assertIn("스펙표를 읽는", joined)  # 'free에서 77까지 추천'
         self.assertIn("'있나요?' 질문", joined)
-        self.assertIn("거의 같은 문장", joined)
+        self.assertNotIn("거의 같은 문장", joined)  # 5차: 겹침은 자동 다듬기 대신 참고 표시만
+        self.assertIn("거의 같은 문장", " ".join(checks.review_copy(copy, spec)))
         self.assertIn("체크 포인트: cm", joined)
 
     def test_unlisted_color(self):
@@ -472,7 +474,19 @@ class AiTests(unittest.TestCase):
         raw["writer_notes"] = {"customer_worries": ["x"]}
         copy = ai.generate_copy(FakeClient(raw), "gpt-4o", SPEC, "")
         self.assertEqual(copy["size_tips"]["55"], ["어깨가 여유 있어요.", "기장은 엉덩이 윗선입니다."])
-        self.assertEqual(len(copy["md_sections"]["choice"]), 2)
+        # MD원고: 30자가 넘는 줄만 나뉘고, 내용은 그대로
+        self.assertTrue(all(len(line) <= 30 for line in copy["md_sections"]["choice"]))
+        self.assertEqual(" ".join(copy["md_sections"]["choice"]), "첫 문장입니다. 둘째 문장입니다. 셋째 문장입니다. 넷째 문장입니다.")
+
+    def test_md_lines_written_by_ai_are_kept(self):
+        """5차: AI가 정한 화면 줄을 프로그램이 다시 자르지 않는다('세로 / 골 무늬' 같은 깨짐 방지)."""
+        raw = json.loads(json.dumps(COPY_RAW))
+        lines = ["벨벳이 과해 보일까 걱정되시죠.", "이 스커트는 그레이 톤에", "세로 골 무늬가 고르게 내려와", "광택이 차분하게 느껴져요."]
+        raw["md_sections"]["choice"] = lines
+        copy = ai.generate_copy(FakeClient(raw), "gpt-5", SPEC, "")
+        self.assertEqual(copy["md_sections"]["choice"], lines)
+        out = render_output(SPEC, copy)
+        self.assertIn("이 스커트는 그레이 톤에<br>\n세로 골 무늬가 고르게 내려와<br>", out)
         self.assertNotIn("writer_notes", copy)
 
     def test_generate_reviewed_fixes_once(self):

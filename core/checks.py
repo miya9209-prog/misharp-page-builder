@@ -209,8 +209,12 @@ def _located_lines(copy: Dict[str, Any]) -> List[tuple]:
     out += [("체크 포인트", x) for x in copy.get("review_lines", [])]
     for faq in copy.get("faqs", []):
         out += [("FAQ", faq.get("q", "")), ("FAQ", faq.get("a", ""))]
+    from core.templates import split_sentences
+
     for key in MD_KEYS:
-        out += [(f"MD원고 {MD_TITLES[key]}", x) for x in copy.get("md_sections", {}).get(key, [])]
+        # MD원고는 화면 줄 단위라 문장이 여러 줄에 걸친다. 점검은 문장 단위로 한다.
+        text = " ".join(copy.get("md_sections", {}).get(key, []))
+        out += [(f"MD원고 {MD_TITLES[key]}", x) for x in split_sentences(text)]
     for key in TIP_KEYS:
         out += [(f"사이즈팁 {TIP_NAMES[key]}", x) for x in copy.get("size_tips", {}).get(key, [])]
     return out
@@ -393,11 +397,12 @@ def check_odd_words(copy: Dict[str, Any]) -> List[str]:
             for where, line in _located_lines(copy) if ODD_WORDS.search(line)]
 
 
-# 자동으로 한 번 더 다듬을 때 기준이 되는 점검(컬러·반복 경고는 참고용이라 제외)
+# 자동으로 한 번 더 다듬을 때 기준이 되는 점검. 문장이 겹치는지·자주 나오는지·컬러는 참고 표시만 한다
+# (다듬기가 많을수록 문장이 부자연스러워졌다 — 2026-12-02 5차 점검).
 def auto_fix_issues(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     return (check_counts(copy) + check_measurements(copy, spec) + check_claims(copy, spec)
             + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec)
-            + check_conversational_cm(copy) + check_faq_logic(copy, spec) + check_duplicate_sentences(copy)
+            + check_conversational_cm(copy) + check_faq_logic(copy, spec)
             + check_size_tip_variety(copy) + check_recommend_tail(copy) + check_odd_words(copy)
             + check_unfinished_sentences(copy))
 

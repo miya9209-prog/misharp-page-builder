@@ -345,7 +345,7 @@ if st.button("원고 만들기" if SS.copy is None else "원고 처음부터 다
 if SS.copy is not None:
     st.divider()
     st.subheader("③ 원고 확인·수정")
-    st.caption("칸 안의 글을 직접 고치면 바로 다운로드에 반영됩니다. 한 줄 = 한 문장(문단)입니다.")
+    st.caption("칸 안의 글을 직접 고치면 바로 다운로드에 반영됩니다. MD원고는 칸의 한 줄이 출력의 한 줄 그대로입니다(줄바꿈도 그대로). FAQ 답은 문장마다 한 줄로 나갑니다.")
 
     def rewrite_box(part: str, key_suffix: str) -> None:
         c1, c2 = st.columns([4, 1], vertical_alignment="bottom")

@@ -227,14 +227,20 @@ def split_ai_copy(copy: Dict[str, Any]) -> Dict[str, Any]:
     out = dict(copy)
     out["material_desc_lines"] = [s for x in copy["material_desc_lines"] for s in split_sentences(x)]
     out["size_tips"] = {k: [s for x in v for s in split_sentences(x)] for k, v in copy["size_tips"].items()}
-    md = {}
-    for key, paragraphs in copy["md_sections"].items():
-        if len(paragraphs) == 1 and len(split_sentences(paragraphs[0])) >= 3:
-            sentences = split_sentences(paragraphs[0])
-            paragraphs = [" ".join(sentences[i:i + 2]) for i in range(0, len(sentences), 2)]
-        md[key] = paragraphs
-    out["md_sections"] = md
+    # MD원고는 AI가 '화면에 보이는 줄' 단위로 쓴다(2026-12-02 5차: 프로그램이 다시 자르지 않는다).
+    out["md_sections"] = {k: [line for x in v for line in md_display_lines(x)] for k, v in copy["md_sections"].items()}
     return out
+
+
+MD_LINE_MAX = 30  # AI가 쓴 줄은 그대로 두고, 이보다 길 때만 안전하게 나눈다
+
+
+def md_display_lines(line: str) -> List[str]:
+    """MD원고 한 줄. 30자 이하면 그대로, 넘으면(AI가 줄을 안 나눈 경우만) 자연스러운 자리에서 나눈다."""
+    line = compact(line)
+    if len(line) <= MD_LINE_MAX:
+        return [line] if line else []
+    return natural_wrap(line)
 
 
 def normalize_copy(raw: Dict[str, Any]) -> Dict[str, Any]:
@@ -273,10 +279,9 @@ def normalize_copy(raw: Dict[str, Any]) -> Dict[str, Any]:
 # HTML 블록
 # ─────────────────────────────────────────────
 def _faq_block(prefix: str, text: str) -> str:
-    """FAQ 한 항목. 한 줄에 몰아 붙이지 않고(2026-12-02 MD: '보기 힘들게 글자를 붙여놨다')
-    문장마다 줄을 바꾸고, 긴 문장은 자연스러운 자리에서 끊는다.
-    둘째 줄 들여쓰기(&nbsp;)는 넣지 않는다(MD 4차: '<br>만으로 충분하지 않나?')."""
-    lines = natural_wrap(text) or [""]
+    """FAQ 한 항목. 문장마다 한 줄(2026-12-02 MD 5차: 'A는 2줄이면 된다. 4줄 필요 없음').
+    문장 안에서는 자르지 않고, 들여쓰기(&nbsp;)도 넣지 않는다."""
+    lines = split_sentences(text) or [""]
     out = [prefix + lines[0]] + lines[1:]
     return "".join(line + "<br>\n" for line in out)
 
@@ -323,7 +328,8 @@ def render_subsc_html(display_name: str, copy: Dict[str, Any]) -> str:
     md = copy["md_sections"]
 
     def join_md(lines):
-        return "".join(part + "<br>\n" for x in lines for part in natural_wrap(x, max_chars=24))
+        # 화면 칸의 한 줄 = 출력 한 줄. MD가 고친 줄바꿈도 그대로 나간다(너무 긴 줄만 나눔).
+        return "".join(part + "<br>\n" for x in lines for part in md_display_lines(x))
 
     blocks = []
     for idx, key in enumerate(MD_KEYS):
