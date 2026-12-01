@@ -199,6 +199,31 @@ class VelvetTest2Tests(unittest.TestCase):
         self.assertIn("지난번 결과의 문제", client.calls[1]["messages"][1]["content"])
 
 
+class VelvetTest3Tests(unittest.TestCase):
+    """2026-12-02 벨벳 스커트 3차 테스트 빨간 글씨."""
+
+    def test_wrap_does_not_split_quotes_subjects_or_clauses(self):
+        from core.templates import natural_wrap
+        lines = natural_wrap("벨벳 스커트를 고를 때 가장 걱정되는 ‘과해 보임’을 줄였어요.")
+        self.assertTrue(any("‘과해 보임’" in l for l in lines))
+        self.assertEqual(natural_wrap("앞 사선 포켓과 뒤 패치 포켓이 있어 가벼운 수납이 가능합니다.")[0], "앞 사선 포켓과 뒤 패치 포켓이 있어")
+        lines = natural_wrap("총장이 87~88cm로 롱 스커트를 찾을 때 길이가 짧지 않아요.")
+        self.assertTrue(any("롱 스커트를 찾을 때" in l for l in lines))
+
+    def test_hwp_keeps_md_headings_on_one_line(self):
+        from core.exporter import wrap_for_hwp
+        heading = '<strong style="font-weight:700 !important;">[이 상품을 초이스한 이유입니다.]</strong><br>'
+        self.assertEqual(wrap_for_hwp(heading), [heading])
+        self.assertGreater(len(wrap_for_hwp('<link href="http://netdna.bootstrapcdn.com/font-awesome/4.3.0/css/font-awesome.min.css" rel="stylesheet" type="text/css">')), 1)
+
+    def test_ambiguous_hand_phrase_flagged(self):
+        point = {"point_comment": {"headline": [], "fabric_cut": [], "detail_cut": [], "appeal": ["앞뒤 포켓이 있어 손이 가는 디테일."]}}
+        self.assertTrue(checks.check_point_comment(point))
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["md_sections"]["choice"] = ["출근부터 모임까지 손이 자주 갈 구성입니다."]
+        self.assertFalse(checks.check_odd_words(normalize_copy(raw)))  # '자주 입게 된다'는 뜻은 괜찮다
+
+
 class DocReaderTests(unittest.TestCase):
     def test_docx_with_table(self):
         from docx import Document

@@ -107,6 +107,10 @@ def _break_points(body: str) -> list:
 def wrap_for_hwp(line: str) -> list:
     """HWP에서 보기 좋게 긴 줄을 여러 줄로 나눈다. 공백·<br> 자리에서만 나누므로 쇼핑몰에 붙여 넣은 HTML 결과는 같다.
     TXT 다운로드는 그대로 둔다."""
+    # 들여쓴 HTML 코드(소재·사이즈 탭)와 머리말 <link>/<meta> 줄만 나눈다. MD원고 본문·소제목
+    # ('[이 상품을 초이스한 이유입니다.]')은 나누면 깨져 보이므로 그대로 둔다(2026-12-02 MD 3차 지적).
+    if not (line.startswith("\t") or line.startswith(("<link", "<meta"))):
+        return [line]
     stripped = line.lstrip("\t")
     indent = TAB_AS_SPACES * (len(line) - len(stripped))
     if _display_width(indent + stripped) <= HWP_LINE_WIDTH:

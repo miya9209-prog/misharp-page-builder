@@ -358,7 +358,7 @@ def check_point_comment(copy: Dict[str, Any]) -> List[str]:
             if CM.search(line) or SPEC_NARRATION.search(line) or INVENTED_MECHANISM.search(line) or CARE_WORDS.search(line):
                 issues.append(f"포인트 코멘트: cm·스펙표 말투·세탁 이야기는 빼 주세요 — {line}")
             if ODD_WORDS.search(line):
-                issues.append(f"포인트 코멘트: 옷에 '표정' 같은 어색한 말은 빼 주세요 — {line}")
+                issues.append(f"포인트 코멘트: '표정', '손이 가는 디테일' 같은 애매한 말은 빼 주세요 — {line}")
     for line in point.get("headline", []):
         # 2026-12-02 MD: '무릎 아래로 단정하게 떨어지는' — 꾸미는 말로 끝나 순서가 뒤바뀐 것처럼 읽힘
         if HEADLINE_DANGLING.search(line):
@@ -366,12 +366,12 @@ def check_point_comment(copy: Dict[str, Any]) -> List[str]:
     return issues
 
 
-ODD_WORDS = re.compile(r"표정")
+ODD_WORDS = re.compile(r"표정|(?:포켓|디테일|단추|여밈)[^.]{0,12}손이\s*가는|손이\s*가는\s*디테일")
 HEADLINE_DANGLING = re.compile(r"(?:는|은|한|된|던|난|진|운|인|운|할|될)$")
 
 
 def check_odd_words(copy: Dict[str, Any]) -> List[str]:
-    return [f"{where}: 옷·원단에 '표정'이라는 말은 어색합니다(MD 지적) — {line}"
+    return [f"{where}: '표정', '손이 가는 디테일' 같은 애매한 말입니다(MD 지적) — {line}"
             for where, line in _located_lines(copy) if ODD_WORDS.search(line)]
 
 

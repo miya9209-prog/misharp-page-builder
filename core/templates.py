@@ -112,12 +112,26 @@ def format_measurement_lines(lines: List[str]) -> str:
 
 
 WRAP_MIN, WRAP_MAX, WRAP_TARGET = 12, 28, 22
-_GOOD_BREAK = re.compile(r"(?:[,，]|고|며|서|면|지만|는데|니까|도록|듯이|라|라서|어서|아서|해서|하고|이고|면서|요|죠|워|까지|부터|에서|에도|에서도|에게도)$")
+# 연결어미·쉼표 뒤가 가장 자연스럽다('포켓이 있어 / 가벼운 수납이' 처럼).
+_GOOD_BREAK = re.compile(r"(?:[,，]|고|며|서|면|지만|는데|니까|도록|듯이|라|라서|어서|아서|해서|하고|이고|면서|요|죠|어|아|해|워|져|까지|부터|에서|에도|에서도|에게도|때|때는|때도)$")
 _PARTICLE_BREAK = re.compile(r"(?:을|를|에|으로|로|와|과|도|처럼|보다|만)$")
-_SUBJECT_BREAK = re.compile(r"(?:이|가|은|는)$")  # 주어 뒤는 약하게('손이 / 자주 갈' 방지)
-# 꾸미는 말(관형어), 뒤 동사를 꾸미는 부사('곧게 / 떨어지는'), 붙여 쓰는 동사('넣어 / 입기')는 떼지 않는다.
-_BAD_BREAK = re.compile(r"(?:한|된|될|할|던|운|인|의|적인|있는|없는|하는|되는|보이는|좋은|같은|긴|짧은|넓은|큰|작은|게|히|넣어|걸쳐|받쳐|매치해|입어)$")
+# 꾸미는 말(관형어), 뒤 동사를 꾸미는 부사('곧게 / 떨어지는'), 붙여 쓰는 동사('넣어 / 입기'), 주어('포켓이 / 있어')는 떼지 않는다.
+_BAD_BREAK = re.compile(r"(?:한|된|될|할|던|운|인|의|적인|있는|없는|하는|되는|보이는|좋은|같은|긴|짧은|넓은|큰|작은|게|히|넣어|걸쳐|받쳐|매치해|입어|이|가|가장|아주|매우|너무|더|덜|꼭|잘|좀|한층|훨씬)$")
 _DEPENDENT_NEXT = ("수", "것", "때", "듯", "만큼", "정도", "중", "뿐", "줄", "데")
+_ADNOMINAL = re.compile(r"(?:을|ㄹ|는|은|던)$")
+_QUOTES = {"‘": "’", "“": "”", "'": "'", '"': '"', "「": "」"}
+
+
+def _inside_quote(words: List[str], i: int) -> bool:
+    """i번째 단어 뒤에서 끊으면 따옴표 안이 갈라지는지(‘과해 / 보임’ 방지)."""
+    text = " ".join(words[: i + 1])
+    for open_q, close_q in _QUOTES.items():
+        if open_q == close_q:
+            if text.count(open_q) % 2 == 1:
+                return True
+        elif text.count(open_q) > text.count(close_q):
+            return True
+    return False
 
 
 def _wrap_sentence(words: List[str]) -> List[str]:
@@ -133,18 +147,19 @@ def _wrap_sentence(words: List[str]) -> List[str]:
             tail = " ".join(words[i + 1:])
             if len(head) > WRAP_MAX:
                 break
-            if len(head) < WRAP_MIN or len(tail) < 6:
+            if len(head) < WRAP_MIN or len(tail) < 6 or _inside_quote(words, i):
                 continue
             word, nxt = words[i], words[i + 1]
+            after = words[i + 2] if i + 2 < len(words) else ""
             score = -abs(len(head) - WRAP_TARGET) * 0.15
-            if _GOOD_BREAK.search(word):
+            if _BAD_BREAK.search(word) or re.match(r"^\d", nxt):
+                score -= 4  # 꾸미는 말과 꾸밈받는 말, 주어와 서술어, 숫자와 단위를 떼지 않는다
+            elif _GOOD_BREAK.search(word):
                 score += 4
             elif _PARTICLE_BREAK.search(word):
-                score += 3
-            elif _SUBJECT_BREAK.search(word):
-                score += 1
-            if _BAD_BREAK.search(word) or re.match(r"^\d", nxt):
-                score -= 4  # 꾸미는 말과 꾸밈받는 말, 숫자와 단위를 떼지 않는다
+                score += 2
+            if _ADNOMINAL.search(nxt) and after in _DEPENDENT_NEXT:
+                score -= 5  # '롱 스커트를 / 찾을 때' — 'OO를 찾을 때'는 한 덩어리
             if len(joined) - len(head) - 1 <= WRAP_MAX and len(tail) < 10:
                 score -= 2  # 마지막 줄이 너무 짧게 남지 않게
             if nxt in _DEPENDENT_NEXT:
