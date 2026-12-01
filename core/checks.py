@@ -266,6 +266,7 @@ def check_material_naming(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[st
 CM = re.compile(r"\d+(?:\.\d)?\s*cm")
 WINTER_CUES = re.compile(r"퍼|패딩|기모|극세사|겨울|덕다운|구스|무스탕|플리스|울\s*\d|캐시미어")
 SUMMER_CUES = re.compile(r"린넨|리넨|쿨|시어서커|여름|반팔|민소매|냉감")
+CARE_FAQ = re.compile(r"세탁|빨래|건조기|드라이|다림|보관|물세탁|손세탁")
 TRIVIAL_FAQ = re.compile(r"(?:포켓|주머니|안감|지퍼|단추|후드|카라|밴딩).{0,8}(?:있나요|있어요\?|있을까요|달려\s*있나요)")
 
 
@@ -294,6 +295,9 @@ def check_faq_logic(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
             issues.append(f"여름 상품인데 '여름에도'라고 물었습니다. '한여름에도'처럼 — Q. {q}")
         if TRIVIAL_FAQ.search(q):
             issues.append(f"사진만 봐도 아는 '있나요?' 질문입니다. 실제 망설임으로 바꿔 주세요 — Q. {q}")
+        if CARE_FAQ.search(q) and len(compact(spec.get("washing"))) < 40:
+            issues.append(f"세탁 정보가 짧은데 관리 질문을 만들었습니다(세탁 안내는 하단 표에 이미 나갑니다). "
+                          f"핏·코디·체형 고민으로 바꿔 주세요 — Q. {q}")
     return issues
 
 

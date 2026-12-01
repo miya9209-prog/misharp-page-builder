@@ -387,6 +387,16 @@ class CheckTests(unittest.TestCase):
         raw["material_desc_lines"] = ["퀼팅 안감이라 좋아요."] * 3
         self.assertTrue(any("퀼팅" in i for i in checks.check_repetition(normalize_copy(raw), spec)))
 
+    def test_faq_care_question_flagged_when_washing_is_short(self):
+        """5차 라이브: 세탁 정보가 '건조기 사용 금지' 한 줄인데 FAQ에 건조기 질문 + '라벨 안내에 맞춰 주세요'."""
+        from core.checks import check_faq_logic
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["faqs"][3] = {"q": "건조기 사용해도 되나요?", "a": "아니요, 건조기 사용 금지입니다. 세탁 후 관리는 제품 라벨 안내에 맞춰 주세요."}
+        issues = check_faq_logic(normalize_copy(raw), dict(SPEC, washing="건조기 사용 금지"))
+        self.assertTrue(any("관리 질문" in x for x in issues))
+        ok = check_faq_logic(normalize_copy(json.loads(json.dumps(COPY_RAW))), dict(SPEC, washing="건조기 사용 금지"))
+        self.assertFalse(any("관리 질문" in x for x in ok))
+
     def test_faq_season_cm_and_duplicates(self):
         """MD 지적: '겨울에도'(겨울 아우터), FAQ의 cm, 같은 근거의 질문, '포켓이 있나요?', 두 곳에 같은 문장."""
         spec = dict(SPEC, material="(겉감)폴리에스터100 페이크레더 / (몸판)극세사 퍼 안감")
