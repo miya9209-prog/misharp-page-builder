@@ -39,16 +39,26 @@ COPY_RAW = {
 
 
 class FakeClient:
-    """chat.completions.create 응답을 차례로 돌려준다."""
+    """chat.completions.create 응답을 차례로 돌려준다.
+
+    포인트 코멘트는 본문과 동시에 요청되므로, 포인트 코멘트 요청에는 'headline' 키가 있는 응답을 골라 준다.
+    """
 
     def __init__(self, *payloads):
+        import threading
+
         self.payloads = list(payloads)
         self.calls = []
+        self._lock = threading.Lock()
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
     def _create(self, **kwargs):
-        self.calls.append(kwargs)
-        content = json.dumps(self.payloads.pop(0), ensure_ascii=False)
+        with self._lock:
+            self.calls.append(kwargs)
+            is_point = kwargs.get("response_format", {}).get("json_schema", {}).get("name") == "point_comment"
+            index = next((i for i, p in enumerate(self.payloads)
+                          if isinstance(p, dict) and ("headline" in p) == is_point), 0)
+            content = json.dumps(self.payloads.pop(index), ensure_ascii=False)
         return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content, refusal=None))])
 
 
@@ -142,7 +152,8 @@ class VelvetFeedbackTests(unittest.TestCase):
         client = FakeClient(json.loads(json.dumps(COPY_RAW)), point)
         copy = ai.generate_full(client, "gpt-5", SPEC, "")
         self.assertEqual(copy["point_comment"]["headline"], ["a", "b"])
-        self.assertNotIn("point_comment", client.calls[0]["messages"][1]["content"].split("[작성할 항목과 규칙]")[1][:50])
+        body_call = next(c for c in client.calls if c["response_format"]["json_schema"]["name"] == "detail_page_copy")
+        self.assertNotIn("point_comment", body_call["messages"][1]["content"])  # 본문 원고 지시문은 그대로
         fixed = ai.fix_issues(FakeClient(json.loads(json.dumps(COPY_RAW))), "gpt-5", SPEC, copy, ["x"])
         self.assertEqual(fixed["point_comment"]["headline"], ["a", "b"])
         rewritten = ai.rewrite_part(FakeClient({"value": ["새 문단"]}), "gpt-5", SPEC, copy, "md_sections.choice", "")

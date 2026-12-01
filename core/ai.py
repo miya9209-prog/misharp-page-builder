@@ -204,12 +204,19 @@ def generate_point_comment(client, model: str, spec: Dict[str, Any]) -> Dict[str
 
 
 def generate_full(client, model: str, spec: Dict[str, Any], additional_request: str = "") -> Dict[str, Any]:
-    """본문 원고(자동 점검·다듬기 포함) + 포인트 코멘트. 포인트 코멘트가 실패해도 본문은 그대로 돌려준다."""
-    copy = generate_reviewed(client, model, spec, additional_request)
-    try:
-        copy["point_comment"] = generate_point_comment(client, model, spec)
-    except Exception:
-        log.warning("포인트 코멘트 생성 실패", exc_info=True)
+    """본문 원고(자동 점검·다듬기 포함) + 포인트 코멘트. 포인트 코멘트가 실패해도 본문은 그대로 돌려준다.
+
+    포인트 코멘트는 본문과 서로 기다릴 필요가 없어 동시에 만든다(전체 시간 단축).
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        point_future = pool.submit(generate_point_comment, client, model, spec)
+        copy = generate_reviewed(client, model, spec, additional_request)
+        try:
+            copy["point_comment"] = point_future.result()
+        except Exception:
+            log.warning("포인트 코멘트 생성 실패", exc_info=True)
     return copy
 
 
