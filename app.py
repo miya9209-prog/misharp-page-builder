@@ -6,16 +6,36 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from logging.handlers import RotatingFileHandler
 from typing import Any, Dict, List
 
 import streamlit as st
 
-from core import ai, checks
-from core.doc_reader import SUPPORTED_EXTENSIONS, DocReadError, read_document
-from core.exporter import result_to_hwp_bytes, safe_file_stem
-from core.llm import LLMError, image_to_data_url, make_client
-from core.templates import (
+
+def _reload_core_if_changed() -> None:
+    """Streamlit Cloud는 새 코드를 받아도 예전에 읽은 core 모듈을 그대로 쓴다(2026-12-02 ImportError).
+    core 파일이 처음 읽은 뒤에 바뀌었으면 모두 지우고 새로 읽게 한다."""
+    pkg = sys.modules.get("core")
+    if pkg is None:
+        return
+    stamp = getattr(pkg, "IMPORTED_AT", 0)
+    names = [n for n in sys.modules if n == "core" or n.startswith("core.")]
+    for name in names:
+        path = getattr(sys.modules[name], "__file__", None)
+        if path and os.path.exists(path) and os.path.getmtime(path) > stamp:
+            for n in names:
+                sys.modules.pop(n, None)
+            return
+
+
+_reload_core_if_changed()
+
+from core import ai, checks  # noqa: E402
+from core.doc_reader import SUPPORTED_EXTENSIONS, DocReadError, read_document  # noqa: E402
+from core.exporter import result_to_hwp_bytes, safe_file_stem  # noqa: E402
+from core.llm import LLMError, image_to_data_url, make_client  # noqa: E402
+from core.templates import (  # noqa: E402
     MD_KEYS, MD_TITLES, POINT_KEYS, POINT_TITLES, TIP_HEADERS, TIP_KEYS, apply_color_count_to_name, render_output,
 )
 
