@@ -138,9 +138,17 @@ class VelvetFeedbackTests(unittest.TestCase):
             "66half": ["허리선은 안정적으로 감기고, 힙선은 H라인을 따라 매끈하게 내려옵니다.", "니트를 넣어 입어도 깔끔합니다."],
             "77": ["허리를 안정감 있게 잡아 주고 전체 실루엣은 곧게 떨어집니다.", "긴 이동에도 보폭에 여유가 있습니다."]}}
         joined = " ".join(checks.check_size_tip_variety(velvet))
-        self.assertIn("허리", joined)
         self.assertIn("곧", joined)
+        self.assertNotIn("'허리", joined)  # MD: 허리 맞음새는 좋은 부분(파란색) — 부위 이름은 반복 대상이 아니다
+        self.assertIn("그레이", joined)    # 상품 디테일 소개
         self.assertEqual(checks.check_size_tip_variety(normalize_copy(COPY_RAW)), [])
+
+    def test_size_tip_detail_lines_flagged(self):
+        """4차 MD: '롱 기장이라 뒤 트임이 발걸음을 도와줘요' 같은 상품 디테일 설명은 사이즈 팁이 아니다."""
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["size_tips"]["77"] = ["여밈을 닫았을 때 들뜸 없이 정돈된 허리선이 만들어져요.", "롱 기장이라 움직일 때마다 뒤 트임이 발걸음을 도와줘요."]
+        issues = checks.check_size_tip_variety(normalize_copy(raw))
+        self.assertEqual(sum("상품 디테일" in x for x in issues), 2)
 
     def test_recommend_tail_repaired(self):
         from core.templates import normalize_recommend_line

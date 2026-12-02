@@ -327,28 +327,40 @@ def _tip_stem(word: str) -> str:
     return _TIP_STEM_ENDINGS.sub("", word) or word
 
 
+# 부위 이름은 사이즈팁의 핵심이라 체형마다 반복돼도 된다(MD가 '허리는 안정적으로 맞고'를 4체형 모두 좋다고 표시).
+_TIP_BODY_STEMS = {"허리", "허리선", "힙", "힙선", "엉덩", "품", "어깨", "기장", "허벅", "종아", "발목", "밑단", "하체", "사이", "맞"}
+# MD가 반복이라고 빨간색 표시한 결론 표현: 2개 체형 이상이면 반복.
+_TIP_CONCLUSIONS = {"곧게·곧은": r"곧[게은]", "정돈": r"정돈", "깔끔": r"깔끔", "단정": r"단정"}
+# 사이즈 정보가 아닌 상품 디테일 소개(4차 MD: '상세정보를 풀어 쓴 내용이 대부분').
+TIP_DETAIL_WORDS = re.compile(r"슬릿|트임|포켓|주머니|지퍼|단추|여밈|벨트\s*고리|텍스처|벨벳|광택|컬러|그레이|원단|소재")
+
+
 def check_size_tip_variety(copy: Dict[str, Any]) -> List[str]:
-    """같은 이야기가 3개 이상의 체형 팁에 나오면 반복이다(예: 허리 4번, 곧게 3번)."""
+    """결론 표현 반복(곧게 2번 이상 등)과 사이즈 정보 대신 상품 디테일을 쓴 팁."""
     tips = copy.get("size_tips", {})
     stems_per_tip = []
-    first_stems = []
+    texts = []
     for key in TIP_KEYS:
         lines = tips.get(key, [])
+        texts.append(" ".join(lines))
         words = re.findall(r"[가-힣]{2,}", " ".join(lines))
-        stems_per_tip.append({_tip_stem(w) for w in words} - _TIP_IGNORE_STEMS)
-        first = re.findall(r"[가-힣]{2,}", lines[0]) if lines else []
-        first_stems.append(_tip_stem(first[0]) if first else "")
+        stems_per_tip.append({_tip_stem(w) for w in words} - _TIP_IGNORE_STEMS - _TIP_BODY_STEMS)
     issues = []
     counts: Dict[str, int] = {}
     for stems in stems_per_tip:
         for stem in stems:
             counts[stem] = counts.get(stem, 0) + 1
-    repeated = sorted(stem for stem, n in counts.items() if n >= 3 and len(stem) >= 1 and stem not in _TIP_IGNORE_STEMS)
+    repeated = {stem for stem, n in counts.items() if n >= 3}
+    for label, pattern in _TIP_CONCLUSIONS.items():
+        if sum(1 for t in texts if re.search(pattern, t)) >= 2:
+            repeated.add(label)
     if repeated:
-        issues.append(f"사이즈팁: '{', '.join(repeated)}' 이야기가 3개 이상의 체형에 반복됩니다. 한 체형에만 두고 나머지는 다른 착용 설명으로 바꿔 주세요.")
-    starts = [s for s in first_stems if s]
-    if starts and max(starts.count(s) for s in set(starts)) >= 3:
-        issues.append("사이즈팁: 여러 체형의 첫 문장이 같은 부위 이야기로 시작합니다. 체형마다 다른 포인트로 시작해 주세요.")
+        issues.append(f"사이즈팁: '{', '.join(sorted(repeated))}' 표현이 여러 체형에 반복됩니다. "
+                      "허리·힙이 어떻게 맞는지는 그대로 두고, 겹치는 표현만 다른 말로 바꿔 주세요.")
+    for key in TIP_KEYS:
+        for line in tips.get(key, []):
+            if TIP_DETAIL_WORDS.search(line):
+                issues.append(f"사이즈팁 {TIP_NAMES[key]}: 상품 디테일 소개입니다. 그 체형에서 사이즈가 어떻게 맞는지로 바꿔 주세요 — {line}")
     return issues
 
 
