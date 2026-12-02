@@ -35,7 +35,7 @@ COPY_RAW = {
              {"q": "Q. 구김이 잘 가나요?", "a": "A. 구김이 적은 편이라 하루 종일 깔끔하게 입기 좋아요."}],
     "md_sections": {"choice": ["선택 이유 문단입니다."], "fabric": ["원단 문단입니다."], "fit": ["핏 문단입니다."], "occasion": ["코디 문단입니다."]},
     "size_tips": {"55": ["어깨선이 살짝 내려와요.", "기장이 엉덩이를 덮어요."], "66": ["품에 여유가 있어요.", "셔츠를 받쳐 입기 좋아요."],
-                  "66half": ["팔둘레가 편안해요.", "니트 위에도 걸치기 좋아요."], "77": ["앞을 여며도 답답하지 않아요.", "단독으로 입어도 단정해요."]},
+                  "66half": ["팔둘레가 편안해요.", "니트 위에도 걸치기 좋아요."], "77": ["앞을 여며도 답답하지 않습니다.", "단독으로 입어도 단정해요."]},
 }
 
 
@@ -139,7 +139,7 @@ class VelvetFeedbackTests(unittest.TestCase):
             "77": ["허리를 안정감 있게 잡아 주고 전체 실루엣은 곧게 떨어집니다.", "긴 이동에도 보폭에 여유가 있습니다."]}}
         joined = " ".join(checks.check_size_tip_variety(velvet))
         self.assertIn("곧", joined)
-        self.assertNotIn("'허리", joined)  # MD: 허리 맞음새는 좋은 부분(파란색) — 부위 이름은 반복 대상이 아니다
+        self.assertIn("'허리…'", joined)  # 5차 MD: 4개 모두 '허리…'로 시작하면 반복
         self.assertIn("그레이", joined)    # 상품 디테일 소개
         self.assertEqual(checks.check_size_tip_variety(normalize_copy(COPY_RAW)), [])
 
@@ -151,7 +151,22 @@ class VelvetFeedbackTests(unittest.TestCase):
                 "77": ["허리가 알맞게 맞아요.", "앉을 때 허리가 조이지 않아요."]}
         joined = " ".join(checks.check_size_tip_variety({"size_tips": tips}))
         self.assertIn("두 번째 문장", joined)
-        self.assertNotIn("첫 문장", joined)  # 첫 문장이 '허리'로 시작하는 건 MD가 좋다고 한 형태
+        self.assertIn("첫 문장", joined)  # 5차 MD: 4개 모두 '허리는…'으로 시작하는 것도 문제
+
+    def test_size_tip_same_style_flagged(self):
+        """5차 MD: '4사이즈의 사람이 각각 다른 사람이고 다른 문체로' — 8문장 모두 '~습니다', 모두 '허리…'로 시작."""
+        tips = {"55": ["허리는 안정적으로 맞고, 힙은 자연스러운 여유가 있습니다.", "상의는 넣어도 빼도 불편함이 없습니다."],
+                "66": ["허리와 힙은 과한 끼임 없이 단정히 맞습니다.", "일상 동선에서도 모양이 흐트러지지 않습니다."],
+                "66half": ["허리는 안정적으로 감기고, 힙은 적당히 맞습니다.", "앉았다 일어날 때의 당김이 과하지 않습니다."],
+                "77": ["허리는 알맞게 맞고, 힙은 살짝 핏되게 따라옵니다.", "움직임 여유를 원하면 상의를 밖으로 빼입는 연출이 편합니다."]}
+        joined = " ".join(checks.check_size_tip_variety({"size_tips": tips}))
+        self.assertIn("첫 문장", joined)
+        self.assertIn("끝맺음", joined)
+        good = {"55": ["허리가 넉넉하게 남아 셔츠를 넣어 입기 좋아요.", "기장은 종아리 아래까지 내려와요."],
+                "66": ["힙과 허벅지에 끼임 없이 편안히 맞습니다.", "앉았다 일어날 때도 당김이 적습니다."],
+                "66half": ["아랫배가 신경 쓰여도 허릿단이 조이지 않네요.", "상의는 살짝 빼서 입으면 더 편해요."],
+                "77": ["키에 비해 기장이 길게 떨어지는 편이에요.", "정사이즈로 고르면 힙이 몸선을 따라 맞습니다."]}
+        self.assertEqual(checks.check_size_tip_variety({"size_tips": good}), [])
 
     def test_size_tip_detail_lines_flagged(self):
         """4차 MD: '롱 기장이라 뒤 트임이 발걸음을 도와줘요' 같은 상품 디테일 설명은 사이즈 팁이 아니다."""

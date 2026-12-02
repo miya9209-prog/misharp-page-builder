@@ -335,6 +335,15 @@ _TIP_CONCLUSIONS = {"곧게·곧은": r"곧[게은]", "정돈": r"정돈", "깔�
 TIP_DETAIL_WORDS = re.compile(r"슬릿|트임|포켓|주머니|지퍼|단추|여밈|벨트\s*고리|텍스처|벨벳|광택|컬러|그레이|원단|소재")
 
 
+def _tip_ending(line: str) -> str:
+    s = line.strip().rstrip(".!?~ ")
+    if s.endswith("니다"):
+        return "니다"
+    if s.endswith("요"):
+        return "요"
+    return s[-1:] if s else ""
+
+
 def check_size_tip_variety(copy: Dict[str, Any]) -> List[str]:
     """결론 표현 반복(곧게 2번 이상 등)과 사이즈 정보 대신 상품 디테일을 쓴 팁."""
     tips = copy.get("size_tips", {})
@@ -364,9 +373,12 @@ def check_size_tip_variety(copy: Dict[str, Any]) -> List[str]:
             words = re.findall(r"[가-힣]{2,}", lines[idx]) if len(lines) > idx else []
             if words:
                 starts.append(_tip_stem(words[0]))
-        if idx == 1 and starts and max(starts.count(s) for s in set(starts)) >= 3:
+        if starts and max(starts.count(s) for s in set(starts)) >= 2:
             issues.append(f"사이즈팁: {label} 문장이 여러 체형에서 같은 말로 시작합니다('{max(set(starts), key=starts.count)}…'). "
-                          "체형마다 기장·앉을 때 여유·이너 여유·사이즈 선택 중 다른 주제로 써 주세요.")
+                          "네 사람에게 따로 설명하듯 체형마다 다른 말로 시작해 주세요(허리·힙·기장·체형 고민 등).")
+    endings = {_tip_ending(line) for key in TIP_KEYS for line in tips.get(key, []) if line.strip()}
+    if len([1 for key in TIP_KEYS for line in tips.get(key, []) if line.strip()]) >= 6 and len(endings) == 1:
+        issues.append("사이즈팁: 모든 문장의 끝맺음이 같습니다. 체형마다 '~해요', '~습니다', '~네요', '~편이에요'처럼 문체를 섞어 주세요.")
     for key in TIP_KEYS:
         for line in tips.get(key, []):
             if TIP_DETAIL_WORDS.search(line):
