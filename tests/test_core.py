@@ -152,6 +152,7 @@ class VelvetFeedbackTests(unittest.TestCase):
         joined = " ".join(checks.check_size_tip_variety({"size_tips": tips}))
         self.assertIn("두 번째 문장", joined)
         self.assertIn("첫 문장", joined)  # 5차 MD: 4개 모두 '허리는…'으로 시작하는 것도 문제
+        self.assertIn("기장 이야기", joined)  # 둘째 문장 3개가 기장
 
     def test_size_tip_same_style_flagged(self):
         """5차 MD: '4사이즈의 사람이 각각 다른 사람이고 다른 문체로' — 8문장 모두 '~습니다', 모두 '허리…'로 시작."""
