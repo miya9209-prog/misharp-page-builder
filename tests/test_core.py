@@ -143,6 +143,16 @@ class VelvetFeedbackTests(unittest.TestCase):
         self.assertIn("그레이", joined)    # 상품 디테일 소개
         self.assertEqual(checks.check_size_tip_variety(normalize_copy(COPY_RAW)), [])
 
+    def test_size_tip_second_sentence_same_topic(self):
+        """라이브: 4체형 둘째 문장이 모두 '기장은 …'으로 시작 → 반복."""
+        tips = {"55": ["허리는 안정적으로 맞아요.", "기장은 종아리 아래로 내려와요."],
+                "66": ["허리는 딱 맞고 힙은 살짝 여유 있어요.", "기장은 종아리선에 걸쳐요."],
+                "66half": ["허리선이 편하게 감겨요.", "기장은 발목 위에서 멈춰요."],
+                "77": ["허리가 알맞게 맞아요.", "앉을 때 허리가 조이지 않아요."]}
+        joined = " ".join(checks.check_size_tip_variety({"size_tips": tips}))
+        self.assertIn("두 번째 문장", joined)
+        self.assertNotIn("첫 문장", joined)  # 첫 문장이 '허리'로 시작하는 건 MD가 좋다고 한 형태
+
     def test_size_tip_detail_lines_flagged(self):
         """4차 MD: '롱 기장이라 뒤 트임이 발걸음을 도와줘요' 같은 상품 디테일 설명은 사이즈 팁이 아니다."""
         raw = json.loads(json.dumps(COPY_RAW))

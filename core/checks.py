@@ -357,6 +357,16 @@ def check_size_tip_variety(copy: Dict[str, Any]) -> List[str]:
     if repeated:
         issues.append(f"사이즈팁: '{', '.join(sorted(repeated))}' 표현이 여러 체형에 반복됩니다. "
                       "허리·힙이 어떻게 맞는지는 그대로 두고, 겹치는 표현만 다른 말로 바꿔 주세요.")
+    for idx, label in ((0, "첫"), (1, "두 번째")):
+        starts = []
+        for key in TIP_KEYS:
+            lines = tips.get(key, [])
+            words = re.findall(r"[가-힣]{2,}", lines[idx]) if len(lines) > idx else []
+            if words:
+                starts.append(_tip_stem(words[0]))
+        if idx == 1 and starts and max(starts.count(s) for s in set(starts)) >= 3:
+            issues.append(f"사이즈팁: {label} 문장이 여러 체형에서 같은 말로 시작합니다('{max(set(starts), key=starts.count)}…'). "
+                          "체형마다 기장·앉을 때 여유·이너 여유·사이즈 선택 중 다른 주제로 써 주세요.")
     for key in TIP_KEYS:
         for line in tips.get(key, []):
             if TIP_DETAIL_WORDS.search(line):
