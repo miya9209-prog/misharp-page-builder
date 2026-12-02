@@ -174,6 +174,9 @@ def check_recommend(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
             issues.append(f"추천 문장에 컬러 이름({', '.join(named)})이 있습니다. 컬러는 구매 이유로 쓰지 않습니다: {line}")
         if len(line) > RECOMMEND_MAX:
             issues.append(f"추천 문장이 {len(line)}자로 깁니다({RECOMMEND_MAX}자 이내): {line}")
+        # 2026-12-03 MD: '국내 제작을 선호하는 상의를 찾는 분 -> 비문'
+        if re.search(r"국내\s*제작|국내\s*생산|국산|한국\s*제작|메이드\s*인|제조", line):
+            issues.append(f"추천 문장에 제조국 이야기가 들어갔습니다. 제조국은 상단 표에 나가니 빼 주세요: {line}")
         # '70%', '118cm', 혼용률 표기 '울6 텐셀45'
         if re.search(r"\d+\s*(?:%|cm)|[가-힣]{2,}\d{1,3}(?=[\s,의]|$)", line):
             issues.append(f"추천 문장에 스펙 숫자가 그대로 들어갔습니다(고객 경험으로 풀어 써 주세요): {line}")
@@ -408,6 +411,11 @@ def check_point_comment(copy: Dict[str, Any]) -> List[str]:
                 issues.append(f"포인트 코멘트: cm·스펙표 말투·세탁 이야기는 빼 주세요 — {line}")
             if ODD_WORDS.search(line):
                 issues.append(f"포인트 코멘트: '표정', '손이 가는 디테일' 같은 애매한 말은 빼 주세요 — {line}")
+            if JARGON.search(line):
+                issues.append(f"포인트 코멘트: '리브'처럼 일반 고객이 모르는 말입니다. '시보리', '골지'처럼 쉬운 말로 — {line}")
+            # 2026-12-03 MD: '오트베이지·인디핑크·차콜 -> 컬러명만 나열하면 어떡해?'
+            if re.search(r"[·,/]", line) and len({c for c in KNOWN_COLORS if c in line}) >= 2:
+                issues.append(f"포인트 코멘트: 컬러 이름만 나열했습니다. 컬러가 주는 느낌이나 고르는 재미로 써 주세요 — {line}")
     for line in point.get("headline", []):
         # 2026-12-02 MD: '무릎 아래로 단정하게 떨어지는' — 꾸미는 말로 끝나 순서가 뒤바뀐 것처럼 읽힘
         if HEADLINE_DANGLING.search(line):
@@ -416,6 +424,8 @@ def check_point_comment(copy: Dict[str, Any]) -> List[str]:
 
 
 ODD_WORDS = re.compile(r"표정|(?:포켓|디테일|단추|여밈)[^.]{0,12}손이\s*가는|손이\s*가는\s*디테일")
+# 2026-12-03 MD: '시보리 리브 -> 무슨 단어인지 일반고객이 알기 어려워'
+JARGON = re.compile(r"(?<!올)리브")  # '올리브'(컬러)는 제외
 HEADLINE_DANGLING = re.compile(r"(?:는|은|한|된|던|난|진|운|인|운|할|될)$")
 
 
@@ -438,8 +448,11 @@ def check_unfinished_sentences(copy: Dict[str, Any]) -> List[str]:
 
 
 def check_odd_words(copy: Dict[str, Any]) -> List[str]:
-    return [f"{where}: '표정', '손이 가는 디테일' 같은 애매한 말입니다(MD 지적) — {line}"
-            for where, line in _located_lines(copy) if ODD_WORDS.search(line)]
+    issues = [f"{where}: '표정', '손이 가는 디테일' 같은 애매한 말입니다(MD 지적) — {line}"
+              for where, line in _located_lines(copy) if ODD_WORDS.search(line)]
+    issues += [f"{where}: '리브'는 일반 고객이 모르는 말입니다. '시보리', '골지'처럼 쉬운 말로 바꿔 주세요 — {line}"
+               for where, line in _located_lines(copy) if JARGON.search(line)]
+    return issues
 
 
 # 자동으로 한 번 더 다듬을 때 기준이 되는 점검. 문장이 겹치는지·자주 나오는지·컬러는 참고 표시만 한다

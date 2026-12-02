@@ -154,6 +154,24 @@ class VelvetFeedbackTests(unittest.TestCase):
         self.assertIn("첫 문장", joined)  # 5차 MD: 4개 모두 '허리는…'으로 시작하는 것도 문제
         self.assertIn("기장 이야기", joined)  # 둘째 문장 3개가 기장
 
+    def test_raglan_md_red_marks(self):
+        """2026-12-03 나그랑 맨투맨 MD: 컬러명 나열, '리브', '국내 제작을 선호하는 상의를 찾는 분'(비문)."""
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["point_comment"] = {"headline": ["단정한 맨투맨 찾으세요?", "멜란지에 나그랑으로 포인트"],
+                                "fabric_cut": ["은근한 멜란지 결의 표면감", "오트베이지·인디핑크·차콜"],
+                                "detail_cut": ["라운드 넥에 시보리 리브", "나그랑 절개로 캐주얼 무드"],
+                                "appeal": ["세 가지 컬러로 취향 선택", "올리브 컬러의 차분함"]}
+        raw["recommend_lines"][3] = "국내 제작을 선호하는 상의를 찾는 분"
+        raw["review_lines"][0] = "라운드 넥에 시보리 리브가 더해져, 목선이 단정하게 정리됩니다."
+        copy = normalize_copy(raw)
+        point = " ".join(checks.check_point_comment(copy))
+        self.assertIn("컬러 이름만 나열", point)
+        self.assertIn("'리브'", point)
+        self.assertNotIn("올리브", point)  # 컬러 '올리브'는 용어가 아니다
+        self.assertNotIn("멜란지에 나그랑", point)
+        self.assertTrue(any("제조국" in x for x in checks.check_recommend(copy, SPEC)))
+        self.assertTrue(any("리브" in x and "체크 포인트" in x for x in checks.check_odd_words(copy)))
+
     def test_size_tip_same_style_flagged(self):
         """5차 MD: '4사이즈의 사람이 각각 다른 사람이고 다른 문체로' — 8문장 모두 '~습니다', 모두 '허리…'로 시작."""
         tips = {"55": ["허리는 안정적으로 맞고, 힙은 자연스러운 여유가 있습니다.", "상의는 넣어도 빼도 불편함이 없습니다."],
