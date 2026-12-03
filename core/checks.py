@@ -422,6 +422,18 @@ def check_fabric_cut(point: Dict[str, Any], spec: Optional[Dict[str, Any]]) -> L
     if fibers and not any(re.search(FIBER_NAMES[f], text) for f in fibers):
         issues.append(f"포인트 코멘트 원단컷: 소재({', '.join(fibers)})가 드러나지 않습니다. "
                       "어떤 섬유인지와 소재 특징(결·촉감·두께감)을 풀어 써 주세요.")
+    # 2026-12-04 MD: '원단 설명에는 혼용율을 확실하게 어필해 주면 좋겠어'
+    ratios = [(name, int(num)) for name, num in re.findall(r"([가-힣A-Za-z]+)\s*(\d{1,3})(?!\d)", material)]
+    if ratios:
+        main_name, main_ratio = max(ratios, key=lambda x: x[1])
+        used = [int(n) for n in re.findall(r"(\d{1,3})\s*%", text)]
+        if main_ratio not in used:
+            issues.append(f"포인트 코멘트 원단컷: 혼용률이 드러나지 않습니다. '{main_name} {main_ratio}%'처럼 주 섬유 함량을 밝혀 "
+                          "어필해 주세요.")
+        wrong = sorted({n for n in used if n not in {r for _, r in ratios}})
+        if wrong:
+            issues.append(f"포인트 코멘트 원단컷: 소재 칸에 없는 함량입니다({', '.join(f'{n}%' for n in wrong)}). "
+                          "소재 칸 숫자 그대로 써 주세요.")
     return issues
 
 

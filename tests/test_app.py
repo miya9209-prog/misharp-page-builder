@@ -41,7 +41,7 @@ class AppFlowTests(unittest.TestCase):
         self.assertTrue(any("OpenAI 키" in w.value for w in at.warning))
 
     def test_full_flow_with_fake_ai(self):
-        point = {"headline": ["가볍게 걸쳐도 단정한 니트", "울 텐셀의 은은한 광택"], "fabric_cut": ["은은한 광택이 도는 표면", "울과 텐셀을 섞은 부드러운 원단", "손끝에 매끈하게 닿습니다."],
+        point = {"headline": ["가볍게 걸쳐도 단정한 니트", "울 텐셀의 은은한 광택"], "fabric_cut": ["은은한 광택이 도는 표면", "텐셀 45%에 울을 섞은 부드러운 원단", "손끝에 매끈하게 닿습니다."],
                  "detail_cut": ["깔끔한 라운드넥"], "appeal": ["출근룩에 손이 가는 니트"]}
         fake = FakeClient(EXTRACTED, json.loads(json.dumps(COPY_RAW)), point, {"value": ["다시 쓴 선택 이유입니다."]})
         core.llm.make_client = lambda key: fake

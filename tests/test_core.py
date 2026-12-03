@@ -161,10 +161,16 @@ class VelvetFeedbackTests(unittest.TestCase):
         issues = checks.check_fabric_cut(short, spec)
         self.assertTrue(any("소재" in x for x in issues))
         self.assertTrue(any("너무 짧" in x for x in checks.check_fabric_cut({"fabric_cut": ["벨벳 결", "그레이"]}, spec)))
-        good = {"fabric_cut": ["은은하게 빛나는 세로 골 벨벳", "면 혼방에 레이온과 폴리에스터를 더해",
+        good = {"fabric_cut": ["은은하게 빛나는 세로 골 벨벳", "면 84% 함량에 레이온과 폴리에스터를 더해",
                                "손끝에 부드럽게 닿는 원단입니다.", "중간 두께라 한 벌로 입기 좋습니다."]}
         self.assertEqual(checks.check_fabric_cut(good, spec), [])
         self.assertEqual(checks.check_fabric_cut(good, {}), [])
+        # 2026-12-04 MD: 혼용률을 확실하게 어필 — 이름만 쓰면 다시 쓰기, 소재 칸에 없는 숫자도 걸린다.
+        names_only = {"fabric_cut": ["은은함이 사는 벨벳 텍스처", "면·레이온·폴리에스터 혼방으로 차분한 결을 살렸습니다.",
+                                     "표면의 고운 골 조직이 깊이감을 더합니다."]}
+        self.assertTrue(any("혼용률" in x for x in checks.check_fabric_cut(names_only, spec)))
+        wrong = {"fabric_cut": good["fabric_cut"] + ["레이온 10%가 더해져 매끈합니다."]}
+        self.assertTrue(any("10%" in x for x in checks.check_fabric_cut(wrong, spec)))
         raw = json.loads(json.dumps(COPY_RAW))
         raw["point_comment"] = {"headline": ["a"], "fabric_cut": good["fabric_cut"] + ["다섯째 줄도 남긴다"],
                                 "detail_cut": [], "appeal": [], "fit_length": []}
