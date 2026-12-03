@@ -175,6 +175,12 @@ class VelvetFeedbackTests(unittest.TestCase):
         self.assertNotIn("156-162cm", issues)          # 길이 옵션의 키 기준 추천은 허용
         copy["point_comment"]["headline"] = ["무릎 아래로 단정하게 떨어지는"]
         self.assertTrue(any("꾸미는 말" in x for x in checks.check_point_comment(copy)))
+        # 라이브: 후보 8개가 모두 특징 나열(두 줄·질문 없음) → 후킹 문구 아님
+        copy["point_comment"]["headline"] = ["잔잔한 멜란지의 담백한 무드", "나그랑 절개로 부드러운 어깨선", "힙을 살짝 덮는 여유 핏",
+                                             "세 가지 컬러로 취향 선택", "시보리 밴드로 단정한 마감", "편안함을 챙긴 데일리 맨투맨"]
+        self.assertTrue(any("특징 나열" in x for x in checks.check_point_comment(copy)))
+        copy["point_comment"]["headline"] = heads[:5] + ["편하게 입어도 / 단정해 보이고 싶은 날"]
+        self.assertFalse(any("특징 나열" in x for x in checks.check_point_comment(copy)))
 
     def test_md_this_product_opening_flagged(self):
         """2026-12-03 MD: '이 제품은 래글런 소매가…'는 AI 같다 → '…만들어 주는 가디건입니다.'"""

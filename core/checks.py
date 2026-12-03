@@ -418,7 +418,15 @@ def check_point_comment(copy: Dict[str, Any]) -> List[str]:
             # 2026-12-03 MD: '오트베이지·인디핑크·차콜 -> 컬러명만 나열하면 어떡해?'
             if re.search(r"[·,/]", line) and len({c for c in KNOWN_COLORS if c in line}) >= 2:
                 issues.append(f"포인트 코멘트: 컬러 이름만 나열했습니다. 컬러가 주는 느낌이나 고르는 재미로 써 주세요 — {line}")
-    for line in point.get("headline", []):
+    heads = point.get("headline", [])
+    if len(heads) >= 4:
+        two_line = sum(1 for h in heads if "/" in h)
+        question = sum(1 for h in heads if "?" in h)
+        others = {x for k in ("fabric_cut", "detail_cut", "appeal") for x in point.get(k, [])}
+        if two_line < len(heads) // 2 or question < 1 or any(h in others for h in heads):
+            issues.append("포인트 코멘트 헤드라인: 특징 나열에 가깝습니다. 절반 이상은 ' / ' 두 줄 후킹 문구로, 1개 이상은 질문으로, "
+                          "원단컷·디테일컷·어필과 다른 말로 고객의 고민·바람을 건드려 주세요.")
+    for line in heads:
         # 2026-12-02 MD: '무릎 아래로 단정하게 떨어지는' — 꾸미는 말로 끝나 순서가 뒤바뀐 것처럼 읽힘.
         # 후보의 앞줄('다리선이 예뻐지는 / 커브 배럴 와이드핏')은 꾸미는 말로 끝나도 된다 — 마지막 줄만 본다.
         last = re.split(r"\s*/\s*", line.strip())[-1].rstrip(",. ")
