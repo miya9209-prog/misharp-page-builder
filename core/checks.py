@@ -407,6 +407,8 @@ def check_point_comment(copy: Dict[str, Any]) -> List[str]:
     point = copy.get("point_comment") or {}
     for key, lines in point.items():
         for line in lines:
+            if key == "fit_length" and CM.search(line) and re.search(r"\d+\s*[-~]\s*\d+\s*cm\s*(?:체형|키)", line):
+                continue  # 길이 옵션의 키 기준 추천('156-162cm 체형은 숏 길이')은 MD 예시대로 허용
             if CM.search(line) or SPEC_NARRATION.search(line) or INVENTED_MECHANISM.search(line) or CARE_WORDS.search(line):
                 issues.append(f"포인트 코멘트: cm·스펙표 말투·세탁 이야기는 빼 주세요 — {line}")
             if ODD_WORDS.search(line):
@@ -417,8 +419,10 @@ def check_point_comment(copy: Dict[str, Any]) -> List[str]:
             if re.search(r"[·,/]", line) and len({c for c in KNOWN_COLORS if c in line}) >= 2:
                 issues.append(f"포인트 코멘트: 컬러 이름만 나열했습니다. 컬러가 주는 느낌이나 고르는 재미로 써 주세요 — {line}")
     for line in point.get("headline", []):
-        # 2026-12-02 MD: '무릎 아래로 단정하게 떨어지는' — 꾸미는 말로 끝나 순서가 뒤바뀐 것처럼 읽힘
-        if HEADLINE_DANGLING.search(line):
+        # 2026-12-02 MD: '무릎 아래로 단정하게 떨어지는' — 꾸미는 말로 끝나 순서가 뒤바뀐 것처럼 읽힘.
+        # 후보의 앞줄('다리선이 예뻐지는 / 커브 배럴 와이드핏')은 꾸미는 말로 끝나도 된다 — 마지막 줄만 본다.
+        last = re.split(r"\s*/\s*", line.strip())[-1].rstrip(",. ")
+        if HEADLINE_DANGLING.search(last):
             issues.append(f"포인트 코멘트 헤드라인: 꾸미는 말로 끝나 다음 줄과 순서가 뒤바뀐 것처럼 읽힙니다 — {line}")
     return issues
 
@@ -426,6 +430,7 @@ def check_point_comment(copy: Dict[str, Any]) -> List[str]:
 ODD_WORDS = re.compile(r"표정|(?:포켓|디테일|단추|여밈)[^.]{0,12}손이\s*가는|손이\s*가는\s*디테일")
 # 2026-12-03 MD: '시보리 리브 -> 무슨 단어인지 일반고객이 알기 어려워'
 JARGON = re.compile(r"(?<!올)리브")  # '올리브'(컬러)는 제외
+THIS_PRODUCT = re.compile(r"^\s*[\"“]?(?:이|본|해당)\s*(?:제품|상품)(?:은|는|이|의)?\s")
 HEADLINE_DANGLING = re.compile(r"(?:는|은|한|된|던|난|진|운|인|운|할|될)$")
 
 
@@ -452,6 +457,9 @@ def check_odd_words(copy: Dict[str, Any]) -> List[str]:
               for where, line in _located_lines(copy) if ODD_WORDS.search(line)]
     issues += [f"{where}: '리브'는 일반 고객이 모르는 말입니다. '시보리', '골지'처럼 쉬운 말로 바꿔 주세요 — {line}"
                for where, line in _located_lines(copy) if JARGON.search(line)]
+    # 2026-12-03 MD: '이 제품은 래글런 소매가…' → '…만들어 주는 가디건입니다.'
+    issues += [f"{where}: '이 제품은'으로 시작하면 AI 같습니다. '~해 주는 가디건입니다'처럼 상품 종류로 받아 주세요 — {line}"
+               for where, line in _located_lines(copy) if THIS_PRODUCT.search(line)]
     return issues
 
 

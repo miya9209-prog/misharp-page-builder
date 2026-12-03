@@ -154,6 +154,36 @@ class VelvetFeedbackTests(unittest.TestCase):
         self.assertIn("첫 문장", joined)  # 5차 MD: 4개 모두 '허리는…'으로 시작하는 것도 문제
         self.assertIn("기장 이야기", joined)  # 둘째 문장 3개가 기장
 
+    def test_point_headline_options_and_fit_length(self):
+        """2026-12-03 MD: 헤드라인 후킹 후보 여러 개, 길이·핏 포인트(상품에 따라), 원단·디테일·어필은 그대로."""
+        from core.ai import trim_copy
+        heads = ["다리선이 예뻐지는 / 커브 배럴 와이드핏", "그야말로 4050의 우아한 핏", "겉은 매끈, 속은 포근",
+                 "수선이 필요 없는, / 나에게 꼭 맞춘 기모 데님", "차분한 슬랙스 찾으세요?", "a / b", "c", "d", "e"]
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["point_comment"] = {"headline": heads, "fabric_cut": ["f"], "detail_cut": ["g"], "appeal": ["h"], "fit_length": []}
+        copy = trim_copy(normalize_copy(raw))
+        self.assertEqual(len(copy["point_comment"]["headline"]), 8)
+        out = render_output(SPEC, copy)
+        self.assertIn("2. 헤드라인\n", out)
+        self.assertIn("다리선이 예뻐지는 / 커브 배럴 와이드핏\n그야말로 4050의 우아한 핏\n", out)
+        self.assertNotIn("6. (길이·핏 포인트)", out)  # 비어 있으면 출력하지 않는다
+        copy["point_comment"]["fit_length"] = ["허리에서 밑단까지 부드럽게 이어지는 커브 라인", "156-162cm 체형은 숏 길이"]
+        out = render_output(SPEC, copy)
+        self.assertIn("6. (길이·핏 포인트)\n허리에서 밑단까지 부드럽게 이어지는 커브 라인\n156-162cm 체형은 숏 길이\n", out)
+        issues = " ".join(checks.check_point_comment(copy))
+        self.assertNotIn("다리선이 예뻐지는", issues)   # 앞줄이 꾸미는 말이어도 뒷줄이 받으면 괜찮다
+        self.assertNotIn("156-162cm", issues)          # 길이 옵션의 키 기준 추천은 허용
+        copy["point_comment"]["headline"] = ["무릎 아래로 단정하게 떨어지는"]
+        self.assertTrue(any("꾸미는 말" in x for x in checks.check_point_comment(copy)))
+
+    def test_md_this_product_opening_flagged(self):
+        """2026-12-03 MD: '이 제품은 래글런 소매가…'는 AI 같다 → '…만들어 주는 가디건입니다.'"""
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["md_sections"]["choice"] = ["이 제품은 래글런 소매가 어깨선을 이어", "부드럽고 단정한 인상을 만들어 줘요."]
+        self.assertTrue(any("이 제품은" in x for x in checks.check_odd_words(normalize_copy(raw))))
+        raw["md_sections"]["choice"] = ["래글런 소매가 어깨선을 이어", "부드럽고 단정한 인상을 만들어 주는 가디건입니다."]
+        self.assertFalse(any("이 제품은" in x for x in checks.check_odd_words(normalize_copy(raw))))
+
     def test_raglan_md_red_marks(self):
         """2026-12-03 나그랑 맨투맨 MD: 컬러명 나열, '리브', '국내 제작을 선호하는 상의를 찾는 분'(비문)."""
         raw = json.loads(json.dumps(COPY_RAW))

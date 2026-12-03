@@ -30,13 +30,18 @@ TIP_PROFILES = {
 }
 
 # '○ 포인트 코멘트' = 예전 빌더의 '포인트 원고(포토샵 작업)' 구성 (2026-12-02 MD 요청으로 복원)
-POINT_KEYS = ("headline", "fabric_cut", "detail_cut", "appeal")
+# 2026-12-03 MD: 헤드라인은 후킹 문구 후보 여러 개(MD가 골라 씀, ' / '는 줄바꿈 자리),
+# 길이·핏이 중요한 상품은 '길이·핏 포인트'를 더한다(비어 있으면 출력하지 않음).
+POINT_KEYS = ("headline", "fabric_cut", "detail_cut", "appeal", "fit_length")
 POINT_TITLES = {
     "headline": "2. 헤드라인",
     "fabric_cut": "3. (원단컷)",
     "detail_cut": "4. (디테일컷)",
     "appeal": "5. (핵심어필 포인트)",
+    "fit_length": "6. (길이·핏 포인트)",
 }
+POINT_OPTIONAL = ("fit_length",)
+POINT_LIMITS = {"headline": 8, "fabric_cut": 3, "detail_cut": 3, "appeal": 3, "fit_length": 3}
 
 DEFAULT_SIZE = "FREE 사이즈로 77까지 추천드립니다."
 DEFAULT_WASHING = "드라이클리닝, 단독 울세탁, 손세탁 권장. 건조기 사용 금지"
@@ -429,6 +434,8 @@ def render_point_comment(display_name: str, point: Dict[str, Any]) -> List[str]:
         return [""] * 9
     out = ["1. 동영상", ""]
     for key in POINT_KEYS:
+        if key in POINT_OPTIONAL and not point.get(key):
+            continue
         out.append(POINT_TITLES[key])
         if key == "headline" and display_name:
             out.append(display_name)

@@ -15,6 +15,7 @@ from core.templates import (
     DEFAULT_WASHING,
     MD_KEYS,
     POINT_KEYS,
+    POINT_LIMITS,
     TIP_KEYS,
     compact,
     extract_lines_with_digits,
@@ -156,7 +157,7 @@ def trim_copy(copy: Dict[str, Any]) -> Dict[str, Any]:
         out[key] = out[key][:n]
     out["size_tips"] = {k: v[:2] for k, v in out["size_tips"].items()}
     point = out.get("point_comment") or {}
-    out["point_comment"] = {k: (point.get(k) or [])[: 2 if k == "headline" else 3] for k in POINT_KEYS}
+    out["point_comment"] = {k: (point.get(k) or [])[: POINT_LIMITS[k]] for k in POINT_KEYS}
     return out
 
 

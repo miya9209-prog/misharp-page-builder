@@ -362,7 +362,8 @@ if SS.copy is not None:
 
     tab_point, tab_md, tab_rec, tab_faq, tab_mat = st.tabs(["포인트 코멘트", "MD원고", "추천·체크포인트", "FAQ", "소재설명·사이즈팁"])
     with tab_point:
-        st.caption("포토샵 이미지에 올라가는 짧은 문구입니다. 헤드라인 첫 줄에는 상품명이 자동으로 붙습니다. '1. 동영상'은 빈칸으로 나갑니다.")
+        st.caption("포토샵 이미지에 올라가는 짧은 문구입니다. 헤드라인은 후킹 문구 후보(한 줄에 하나, ' / '는 줄바꿈 자리)이니 "
+                   "골라 쓰세요. 상품명은 자동으로 붙습니다. '6. 길이·핏'은 비어 있으면 출력되지 않습니다. '1. 동영상'은 빈칸으로 나갑니다.")
         for key in POINT_KEYS:
             st.markdown(f"**{POINT_TITLES[key]}**")
             st.text_area(POINT_TITLES[key], key=f"edit_point_{key}", height=80, label_visibility="collapsed")
