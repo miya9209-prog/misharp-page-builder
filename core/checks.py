@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from core.templates import MD_KEYS, MD_TITLES, TIP_KEYS, compact, split_colors
 
@@ -401,10 +401,35 @@ def check_recommend_tail(copy: Dict[str, Any]) -> List[str]:
             for line in copy.get("recommend_lines", []) if re.search(r"\s분\s+\S+(?:\s+\S+)?\s분$", line)]
 
 
-def check_point_comment(copy: Dict[str, Any]) -> List[str]:
+FIBER_NAMES = {  # 소재 칸 이름 → 원단컷에서 찾을 표현
+    "면": r"(?<![가-힣])면(?=\s|혼방|과|이|의|소재|$)|코튼", "레이온": r"레이온", "폴리": r"폴리", "울": r"(?<![가-힣])울(?![가-힣]{0,1}림)|양모|wool",
+    "캐시미어": r"캐시미어", "나일론": r"나일론", "아크릴": r"아크릴", "텐셀": r"텐셀", "모달": r"모달", "린넨": r"린넨|마\s혼방",
+    "스판": r"스판", "아세테이트": r"아세테이트", "실크": r"실크", "앙고라": r"앙고라", "알파카": r"알파카", "비스코스": r"비스코스",
+}
+
+
+def check_fabric_cut(point: Dict[str, Any], spec: Optional[Dict[str, Any]]) -> List[str]:
+    """2026-12-04 MD: '원단컷은 상단에 소재와 소재 설명을 충분히 반영해서 좀 더 상세하게'."""
+    lines = [x for x in point.get("fabric_cut") or [] if x.strip()]
+    if not lines:
+        return []
+    issues = []
+    if len(lines) < 3:
+        issues.append("포인트 코멘트 원단컷: 너무 짧습니다. 제목 한 줄 + 소재·소재 특징을 풀어 쓴 2~4줄로 써 주세요.")
+    material = (spec or {}).get("material", "")
+    fibers = [name for name in FIBER_NAMES if name in material]
+    text = " ".join(lines)
+    if fibers and not any(re.search(FIBER_NAMES[f], text) for f in fibers):
+        issues.append(f"포인트 코멘트 원단컷: 소재({', '.join(fibers)})가 드러나지 않습니다. "
+                      "어떤 섬유인지와 소재 특징(결·촉감·두께감)을 풀어 써 주세요.")
+    return issues
+
+
+def check_point_comment(copy: Dict[str, Any], spec: Optional[Dict[str, Any]] = None) -> List[str]:
     """포인트 코멘트(포토샵 문구)에도 같은 말투 기준을 적용한다."""
     issues = []
     point = copy.get("point_comment") or {}
+    issues += check_fabric_cut(point, spec)
     for key, lines in point.items():
         for line in lines:
             if key == "fit_length" and CM.search(line) and re.search(r"\d+\s*[-~]\s*\d+\s*cm\s*(?:체형|키)", line):
@@ -491,6 +516,6 @@ def review_copy(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     return (check_counts(copy) + check_measurements(copy, spec) + check_colors(copy, spec) + check_claims(copy, spec)
             + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec)
             + check_conversational_cm(copy) + check_faq_logic(copy, spec) + check_duplicate_sentences(copy)
-            + check_size_tip_variety(copy) + check_recommend_tail(copy) + check_odd_words(copy) + check_point_comment(copy)
+            + check_size_tip_variety(copy) + check_recommend_tail(copy) + check_odd_words(copy) + check_point_comment(copy, spec)
             + check_unfinished_sentences(copy)
             + check_repetition(copy, spec))

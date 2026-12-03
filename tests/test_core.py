@@ -154,6 +154,22 @@ class VelvetFeedbackTests(unittest.TestCase):
         self.assertIn("첫 문장", joined)  # 5차 MD: 4개 모두 '허리는…'으로 시작하는 것도 문제
         self.assertIn("기장 이야기", joined)  # 둘째 문장 3개가 기장
 
+    def test_fabric_cut_reflects_material(self):
+        # 2026-12-04 MD: 원단컷은 소재와 소재 설명을 충분히 반영해서 더 상세하게.
+        spec = {"material": "면84+레이온8+폴리에스터11 (건조기 사용 금지)"}
+        short = {"fabric_cut": ["세로 결이 고운 벨벳 텍스처", "차분함이 도는 그레이 톤", "표면에 은근한 입체감이"]}
+        issues = checks.check_fabric_cut(short, spec)
+        self.assertTrue(any("소재" in x for x in issues))
+        self.assertTrue(any("너무 짧" in x for x in checks.check_fabric_cut({"fabric_cut": ["벨벳 결", "그레이"]}, spec)))
+        good = {"fabric_cut": ["은은하게 빛나는 세로 골 벨벳", "면 혼방에 레이온과 폴리에스터를 더해",
+                               "손끝에 부드럽게 닿는 원단입니다.", "중간 두께라 한 벌로 입기 좋습니다."]}
+        self.assertEqual(checks.check_fabric_cut(good, spec), [])
+        self.assertEqual(checks.check_fabric_cut(good, {}), [])
+        raw = json.loads(json.dumps(COPY_RAW))
+        raw["point_comment"] = {"headline": ["a"], "fabric_cut": good["fabric_cut"] + ["다섯째 줄도 남긴다"],
+                                "detail_cut": [], "appeal": [], "fit_length": []}
+        self.assertEqual(len(ai.trim_copy(normalize_copy(raw))["point_comment"]["fabric_cut"]), 5)
+
     def test_point_headline_options_and_fit_length(self):
         """2026-12-03 MD: 헤드라인 후킹 후보 여러 개, 길이·핏 포인트(상품에 따라), 원단·디테일·어필은 그대로."""
         from core.ai import trim_copy
@@ -242,7 +258,7 @@ class VelvetFeedbackTests(unittest.TestCase):
         self.assertEqual(normalize_recommend_line("보온을 챙기고 싶은"), "보온을 챙기고 싶은 분")
 
     def test_generate_full_adds_point_and_fix_keeps_it(self):
-        point = {"headline": ["a", "b"], "fabric_cut": ["c"], "detail_cut": ["d"], "appeal": ["e"]}
+        point = {"headline": ["a", "b"], "fabric_cut": ["c", "울 텐셀 원단", "e"], "detail_cut": ["d"], "appeal": ["e"]}
         client = FakeClient(json.loads(json.dumps(COPY_RAW)), point)
         copy = ai.generate_full(client, "gpt-5", SPEC, "")
         self.assertEqual(copy["point_comment"]["headline"], ["a", "b"])

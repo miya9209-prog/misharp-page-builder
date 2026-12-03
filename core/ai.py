@@ -208,14 +208,14 @@ def generate_point_comment(client, model: str, spec: Dict[str, Any]) -> Dict[str
         return trim_copy(normalize_copy({"point_comment": raw}))["point_comment"]
 
     point = ask()
-    issues = checks.check_point_comment({"point_comment": point})
+    issues = checks.check_point_comment({"point_comment": point}, spec)
     if not issues:
         return point
     try:
         retry = ask("\n[지난번 결과의 문제 — 이번에는 고쳐서 다시 쓴다]\n" + "\n".join("- " + x for x in issues))
     except Exception:
         return point
-    return retry if len(checks.check_point_comment({"point_comment": retry})) < len(issues) else point
+    return retry if len(checks.check_point_comment({"point_comment": retry}, spec)) < len(issues) else point
 
 
 def generate_full(client, model: str, spec: Dict[str, Any], additional_request: str = "") -> Dict[str, Any]:

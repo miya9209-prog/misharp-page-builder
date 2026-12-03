@@ -41,7 +41,7 @@ POINT_TITLES = {
     "fit_length": "6. (길이·핏 포인트)",
 }
 POINT_OPTIONAL = ("fit_length",)
-POINT_LIMITS = {"headline": 8, "fabric_cut": 3, "detail_cut": 3, "appeal": 3, "fit_length": 3}
+POINT_LIMITS = {"headline": 8, "fabric_cut": 5, "detail_cut": 3, "appeal": 3, "fit_length": 3}
 
 DEFAULT_SIZE = "FREE 사이즈로 77까지 추천드립니다."
 DEFAULT_WASHING = "드라이클리닝, 단독 울세탁, 손세탁 권장. 건조기 사용 금지"
