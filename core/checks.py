@@ -426,6 +426,10 @@ def check_point_comment(copy: Dict[str, Any]) -> List[str]:
         if two_line < len(heads) // 2 or question < 1 or any(h in others for h in heads):
             issues.append("포인트 코멘트 헤드라인: 특징 나열에 가깝습니다. 절반 이상은 ' / ' 두 줄 후킹 문구로, 1개 이상은 질문으로, "
                           "원단컷·디테일컷·어필과 다른 말로 고객의 고민·바람을 건드려 주세요.")
+    detail_heads = [h for h in heads if HEADLINE_DETAIL_WORDS.search(h)]
+    if detail_heads:
+        issues.append("포인트 코멘트 헤드라인: 포켓·리벳·스티치·슬릿 같은 디테일 이름은 디테일컷에 두고, 헤드라인은 고객의 고민·바람을 "
+                      "건드리는 문구로 써 주세요 — " + " | ".join(detail_heads))
     for line in heads:
         # 2026-12-02 MD: '무릎 아래로 단정하게 떨어지는' — 꾸미는 말로 끝나 순서가 뒤바뀐 것처럼 읽힘.
         # 후보의 앞줄('다리선이 예뻐지는 / 커브 배럴 와이드핏')은 꾸미는 말로 끝나도 된다 — 마지막 줄만 본다.
@@ -439,6 +443,8 @@ ODD_WORDS = re.compile(r"표정|(?:포켓|디테일|단추|여밈)[^.]{0,12}손�
 # 2026-12-03 MD: '시보리 리브 -> 무슨 단어인지 일반고객이 알기 어려워'
 JARGON = re.compile(r"(?<!올)리브")  # '올리브'(컬러)는 제외
 THIS_PRODUCT = re.compile(r"^\s*[\"“]?(?:이|본|해당)\s*(?:제품|상품)(?:은|는|이|의)?\s")
+# 2026-12-03 MD 표시: '캐주얼 무드 더하는 / 5포켓+리벳 디테일', '앞중심 세로 스티치 / …', '밑단 일자 컷 / …'
+HEADLINE_DETAIL_WORDS = re.compile(r"포켓|리벳|스티치|벨트\s*고리|슬릿|트임|지퍼|단추|밑단|시보리|절개|여밈|카라|소매단")
 HEADLINE_DANGLING = re.compile(r"(?:는|은|한|된|던|난|진|운|인|운|할|될)$")
 
 

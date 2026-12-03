@@ -63,7 +63,7 @@ class AppFlowTests(unittest.TestCase):
         self.assertIn("선택 이유 문단입니다.", at.text_area(key="edit_md_choice").value)
         output = at.code[0].value
         self.assertIn("상품명 : 보송 라운드 니트 (2 color)", output)
-        self.assertIn("2. 헤드라인\n보송 라운드 니트 (2 color)\n가볍게 걸쳐도 단정한 니트", output)
+        self.assertIn("2. 헤드라인\n보송 라운드 니트 (2 color)\n※ 헤드라인 후보 2개", output)
         self.assertIn('"품이 넉넉해 셔츠를 받쳐 입기 좋아요."<br>', output)
 
         # ③ 직접 수정 → 출력에 바로 반영

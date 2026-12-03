@@ -108,7 +108,7 @@ class VelvetFeedbackTests(unittest.TestCase):
                                 "detail_cut": ["앞 5포켓 디테일"], "appeal": ["출근부터 모임까지"]}
         out = render_output(SPEC, normalize_copy(raw))
         block = out[out.index("○ 포인트 코멘트"):out.index("텍스트 소스")]
-        for marker in ("1. 동영상", "2. 헤드라인\n보송 라운드 니트 (2 color)\n차분한 벨벳의 결", "3. (원단컷)\n결이 은은한 벨벳",
+        for marker in ("1. 동영상", "2. 헤드라인\n보송 라운드 니트 (2 color)\n※ 헤드라인 후보 2개 — 하나를 골라 쓰세요 (' / '는 줄바꿈 자리)\n1안) 차분한 벨벳의 결", "3. (원단컷)\n결이 은은한 벨벳",
                        "4. (디테일컷)", "5. (핵심어필 포인트)\n출근부터 모임까지"):
             self.assertIn(marker, block)
         empty = render_output(SPEC, normalize_copy(COPY_RAW))
@@ -165,7 +165,8 @@ class VelvetFeedbackTests(unittest.TestCase):
         self.assertEqual(len(copy["point_comment"]["headline"]), 8)
         out = render_output(SPEC, copy)
         self.assertIn("2. 헤드라인\n", out)
-        self.assertIn("다리선이 예뻐지는 / 커브 배럴 와이드핏\n그야말로 4050의 우아한 핏\n", out)
+        self.assertIn("※ 헤드라인 후보 8개 — 하나를 골라 쓰세요", out)  # MD: '여러가지 헤드라인 안을 제시한거야? 뭐지?'
+        self.assertIn("1안) 다리선이 예뻐지는 / 커브 배럴 와이드핏\n2안) 그야말로 4050의 우아한 핏\n", out)
         self.assertNotIn("6. (길이·핏 포인트)", out)  # 비어 있으면 출력하지 않는다
         copy["point_comment"]["fit_length"] = ["허리에서 밑단까지 부드럽게 이어지는 커브 라인", "156-162cm 체형은 숏 길이"]
         out = render_output(SPEC, copy)
@@ -181,6 +182,10 @@ class VelvetFeedbackTests(unittest.TestCase):
         self.assertTrue(any("특징 나열" in x for x in checks.check_point_comment(copy)))
         copy["point_comment"]["headline"] = heads[:5] + ["편하게 입어도 / 단정해 보이고 싶은 날"]
         self.assertFalse(any("특징 나열" in x for x in checks.check_point_comment(copy)))
+        self.assertFalse(any("디테일 이름" in x for x in checks.check_point_comment(copy)))
+        # MD 표시: 디테일 이름을 늘어놓은 후보
+        copy["point_comment"]["headline"] = heads[:5] + ["캐주얼 무드 더하는 / 5포켓+리벳 디테일"]
+        self.assertTrue(any("디테일 이름" in x for x in checks.check_point_comment(copy)))
 
     def test_md_this_product_opening_flagged(self):
         """2026-12-03 MD: '이 제품은 래글런 소매가…'는 AI 같다 → '…만들어 주는 가디건입니다.'"""

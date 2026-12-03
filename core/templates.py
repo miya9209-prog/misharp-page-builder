@@ -439,7 +439,12 @@ def render_point_comment(display_name: str, point: Dict[str, Any]) -> List[str]:
         out.append(POINT_TITLES[key])
         if key == "headline" and display_name:
             out.append(display_name)
-        out.extend(point.get(key) or [])
+        lines = point.get(key) or []
+        if key == "headline" and len(lines) > 1:
+            # 2026-12-03 MD: '여러가지 헤드라인 안을 제시한거야? 뭐지?' — 후보라는 걸 출력에 밝힌다
+            out.append(f"※ 헤드라인 후보 {len(lines)}개 — 하나를 골라 쓰세요 (' / '는 줄바꿈 자리)")
+            lines = [f"{i}안) {x}" for i, x in enumerate(lines, 1)]
+        out.extend(lines)
         out.append("")
     return out
 
