@@ -264,6 +264,8 @@ class VelvetFeedbackTests(unittest.TestCase):
         self.assertEqual(copy["point_comment"]["headline"], ["a", "b"])
         body_call = next(c for c in client.calls if c["response_format"]["json_schema"]["name"] == "detail_page_copy")
         self.assertNotIn("point_comment", body_call["messages"][1]["content"])  # 본문 원고 지시문은 그대로
+        point_call = next(c for c in client.calls if c["response_format"]["json_schema"]["name"] == "point_comment")
+        self.assertIn(COPY_RAW["material_desc_lines"][0], point_call["messages"][1]["content"])  # 상단 소재설명 반영
         fixed = ai.fix_issues(FakeClient(json.loads(json.dumps(COPY_RAW))), "gpt-5", SPEC, copy, ["x"])
         self.assertEqual(fixed["point_comment"]["headline"], ["a", "b"])
         rewritten = ai.rewrite_part(FakeClient({"value": ["새 문단"]}), "gpt-5", SPEC, copy, "md_sections.choice", "")

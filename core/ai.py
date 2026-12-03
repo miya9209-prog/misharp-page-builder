@@ -174,11 +174,14 @@ def generate_copy(client, model: str, spec: Dict[str, Any], additional_request: 
     return trim_copy(normalize_copy(raw))
 
 
-def generate_reviewed(client, model: str, spec: Dict[str, Any], additional_request: str = "") -> Dict[str, Any]:
-    """원고를 쓰고, 자동 점검에 걸리면 한 번만 다듬는다. 다듬은 결과가 더 나을 때만 바꾼다."""
+def generate_reviewed(client, model: str, spec: Dict[str, Any], additional_request: str = "", on_draft=None) -> Dict[str, Any]:
+    """원고를 쓰고, 자동 점검에 걸리면 한 번만 다듬는다. 다듬은 결과가 더 나을 때만 바꾼다.
+    on_draft: 첫 원고가 나오면 불린다(포인트 코멘트가 소재설명을 받아 다듬기와 동시에 돌도록)."""
     from core import checks
 
     copy = generate_copy(client, model, spec, additional_request)
+    if on_draft:
+        on_draft(copy)
     issues = checks.auto_fix_issues(copy, spec)
     if not issues:
         return copy
@@ -190,7 +193,8 @@ def generate_reviewed(client, model: str, spec: Dict[str, Any], additional_reque
     return best
 
 
-def generate_point_comment(client, model: str, spec: Dict[str, Any]) -> Dict[str, List[str]]:
+def generate_point_comment(client, model: str, spec: Dict[str, Any],
+                           material_lines: Optional[List[str]] = None) -> Dict[str, List[str]]:
     """'○ 포인트 코멘트'(예전 '포인트 원고(포토샵 작업)'). 본문 원고와 따로 만든다.
     점검(어색한 말, 꾸미는 말로 끝나는 헤드라인 등)에 걸리면 한 번만 다시 쓴다."""
     from core import checks
@@ -200,7 +204,7 @@ def generate_point_comment(client, model: str, spec: Dict[str, Any]) -> Dict[str
             client,
             model=model,
             system=prompts.GENERATE_SYSTEM,
-            user_text=prompts.point_user_text(spec_for_prompt(spec)) + extra,
+            user_text=prompts.point_user_text(spec_for_prompt(spec), material_lines) + extra,
             schema=schemas.POINT_SCHEMA,
             schema_name="point_comment",
             temperature=0.6,
@@ -221,15 +225,21 @@ def generate_point_comment(client, model: str, spec: Dict[str, Any]) -> Dict[str
 def generate_full(client, model: str, spec: Dict[str, Any], additional_request: str = "") -> Dict[str, Any]:
     """본문 원고(자동 점검·다듬기 포함) + 포인트 코멘트. 포인트 코멘트가 실패해도 본문은 그대로 돌려준다.
 
-    포인트 코멘트는 본문과 서로 기다릴 필요가 없어 동시에 만든다(전체 시간 단축).
+    포인트 코멘트는 첫 원고의 소재설명을 받아, 본문 다듬기와 동시에 만든다(전체 시간 단축).
     """
     from concurrent.futures import ThreadPoolExecutor
 
+    futures = []
+
+    def start_point(draft: Dict[str, Any]) -> None:
+        # 2026-12-04 MD: 원단컷은 상단 소재·소재설명을 충분히 반영 — 첫 원고의 소재설명을 넘긴다.
+        futures.append(pool.submit(generate_point_comment, client, model, spec, draft.get("material_desc_lines")))
+
     with ThreadPoolExecutor(max_workers=1) as pool:
-        point_future = pool.submit(generate_point_comment, client, model, spec)
-        copy = generate_reviewed(client, model, spec, additional_request)
+        copy = generate_reviewed(client, model, spec, additional_request, on_draft=start_point)
         try:
-            copy["point_comment"] = point_future.result()
+            copy["point_comment"] = (futures[0].result() if futures
+                                     else generate_point_comment(client, model, spec, copy.get("material_desc_lines")))
         except Exception:
             log.warning("포인트 코멘트 생성 실패", exc_info=True)
     return copy

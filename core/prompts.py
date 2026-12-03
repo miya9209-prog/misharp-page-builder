@@ -318,10 +318,14 @@ NAME_SYSTEM = """너는 4050 여성 패션 쇼핑몰 미샵의 상품 네이밍 
 - 입력 특징에 없는 디테일·핏·기능 단어(라운드넥, 투웨이 지퍼, 경량, 기모, 스트레이트핏 등)를 지어내지 않는다. 특징이 적으면 소재·카테고리 조합으로 변주한다."""
 
 
-def point_user_text(spec_json: str) -> str:
+def point_user_text(spec_json: str, material_lines=None) -> str:
+    material = ""
+    if material_lines:
+        material = ("\n[상세페이지 상단에 실리는 소재설명 — 원단컷에 이 내용을 충분히 반영한다(문장을 그대로 베끼지는 않는다)]\n"
+                    + "\n".join(material_lines) + "\n")
     return f"""[이번 상품의 확인된 정보 — MD가 검토한 값]
 {spec_json}
-
+{material}
 [작성할 항목]
 {POINT_RULE}
 """
