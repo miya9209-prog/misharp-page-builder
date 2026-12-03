@@ -408,6 +408,9 @@ FIBER_NAMES = {  # 소재 칸 이름 → 원단컷에서 찾을 표현
 }
 
 
+FABRIC_VAGUE = re.compile(r"기본(?:이|기|을|적)|안정적|안정감|베이스")
+
+
 def check_fabric_cut(point: Dict[str, Any], spec: Optional[Dict[str, Any]]) -> List[str]:
     """2026-12-04 MD: '원단컷은 상단에 소재와 소재 설명을 충분히 반영해서 좀 더 상세하게'."""
     lines = [x for x in point.get("fabric_cut") or [] if x.strip()]
@@ -430,6 +433,11 @@ def check_fabric_cut(point: Dict[str, Any], spec: Optional[Dict[str, Any]]) -> L
         if main_ratio not in used:
             issues.append(f"포인트 코멘트 원단컷: 혼용률이 드러나지 않습니다. '{main_name} {main_ratio}%'처럼 주 섬유 함량을 밝혀 "
                           "어필해 주세요.")
+        # 2026-12-04 MD: '면 84% 함량으로 기본이 안정적입니다 -> 문장이 이상함'
+        vague = [x for x in lines if re.search(r"\d\s*%", x) and FABRIC_VAGUE.search(x)]
+        if vague:
+            issues.append("포인트 코멘트 원단컷: 함량 줄이 막연합니다('기본', '안정적' 같은 말). 그 함량이 주는 촉감·질감·두께감으로 "
+                          "써 주세요(예: '면 84%라 손끝에 닿는 느낌이 부드럽습니다.') — " + " | ".join(vague))
         wrong = sorted({n for n in used if n not in {r for _, r in ratios}})
         if wrong:
             issues.append(f"포인트 코멘트 원단컷: 소재 칸에 없는 함량입니다({', '.join(f'{n}%' for n in wrong)}). "

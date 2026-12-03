@@ -171,6 +171,12 @@ class VelvetFeedbackTests(unittest.TestCase):
         self.assertTrue(any("혼용률" in x for x in checks.check_fabric_cut(names_only, spec)))
         wrong = {"fabric_cut": good["fabric_cut"] + ["레이온 10%가 더해져 매끈합니다."]}
         self.assertTrue(any("10%" in x for x in checks.check_fabric_cut(wrong, spec)))
+        # 2026-12-04 MD: '면 84% 함량으로 기본이 안정적입니다 -> 문장이 이상함'
+        vague = {"fabric_cut": ["세로 골이 살아 있는 벨벳 텍스처", "면 84% 함량으로 기본이 안정적입니다.",
+                               "레이온 8%와 폴리에스터 11%가 결을 차분히 잡아 줍니다."]}
+        self.assertTrue(any("막연" in x for x in checks.check_fabric_cut(vague, spec)))
+        vague["fabric_cut"][1] = "면 84%라 손끝에 닿는 느낌이 부드럽습니다."
+        self.assertEqual(checks.check_fabric_cut(vague, spec), [])
         raw = json.loads(json.dumps(COPY_RAW))
         raw["point_comment"] = {"headline": ["a"], "fabric_cut": good["fabric_cut"] + ["다섯째 줄도 남긴다"],
                                 "detail_cut": [], "appeal": [], "fit_length": []}
