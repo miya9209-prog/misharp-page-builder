@@ -191,6 +191,9 @@ class VelvetFeedbackTests(unittest.TestCase):
                                         "표면의 은은한 잔털감으로 깊이 있는 무드를 전합니다.", "맨살에 닿아도 까슬함이 없습니다."]}
         self.assertEqual(checks.check_material_desc(best, spec), [])  # 주 섬유가 아니어도(울6%) 소재 칸 함량이면 통과
         self.assertIn("REAL TIME BEST", prompts.NAME_SYSTEM)
+        names = ai.suggest_names(FakeClient({"names": ["벨르 벨벳 H라인 스커트", "엘린 벨벳 롱 H라인 스커트", "엘린 벨벳 롱 H라인 스커트"]}),
+                                 "gpt-5", "스커트")
+        self.assertEqual(names, ["엘린 벨벳 롱 H라인 스커트"])  # 기존 애칭 그대로·중복은 뺀다
         point = {"headline": ["a", "b"], "fabric_cut": ["c", "텐셀 45% 원단", "e"], "detail_cut": ["d"], "appeal": ["e"]}
         client = FakeClient(json.loads(json.dumps(COPY_RAW)), point)
         ai.generate_full(client, "gpt-5", SPEC, "", ["data:image/png;base64,AAAA"])

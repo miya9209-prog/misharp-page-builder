@@ -338,6 +338,8 @@ def suggest_names(client, model: str, features: str) -> List[str]:
     names = []
     for name in result.get("names") or []:
         name = compact(name)
+        if name.split(" ", 1)[0] in prompts.USED_NICKNAMES:  # 이미 쓰는 애칭 그대로는 기존 상품과 겹친다
+            continue
         if name and name not in names and len(name) <= 22:  # 미샵 베스트 상품명 길이(공백 포함 10~20자)
             names.append(name)
     return names[:20]
