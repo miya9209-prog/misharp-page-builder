@@ -194,9 +194,13 @@ def generate_reviewed(client, model: str, spec: Dict[str, Any], additional_reque
 
 
 def generate_point_comment(client, model: str, spec: Dict[str, Any],
-                           material_lines: Optional[List[str]] = None) -> Dict[str, List[str]]:
+                           material_lines: Optional[List[str]] = None,
+                           photo_urls: Optional[List[str]] = None) -> Dict[str, List[str]]:
     """'○ 포인트 코멘트'(예전 '포인트 원고(포토샵 작업)'). 본문 원고와 따로 만든다.
-    점검(어색한 말, 꾸미는 말로 끝나는 헤드라인 등)에 걸리면 한 번만 다시 쓴다."""
+    점검(어색한 말, 꾸미는 말로 끝나는 헤드라인 등)에 걸리면 한 번만 다시 쓴다.
+
+    2026-12-08 MD: 예전에 Claude에 원본 사진과 상품 정보를 함께 넣었을 때 포인트 원고가 더 좋았다 —
+    상품 사진을 함께 보여 주고(원단 클로즈업·디테일), 생각 시간을 한 단계 늘린다(본문 다듬기와 동시에 돈다)."""
     from core import checks
 
     def ask(extra: str = "") -> Dict[str, List[str]]:
@@ -204,10 +208,12 @@ def generate_point_comment(client, model: str, spec: Dict[str, Any],
             client,
             model=model,
             system=prompts.GENERATE_SYSTEM,
-            user_text=prompts.point_user_text(spec_for_prompt(spec), material_lines) + extra,
+            user_text=prompts.point_user_text(spec_for_prompt(spec), material_lines, bool(photo_urls)) + extra,
             schema=schemas.POINT_SCHEMA,
             schema_name="point_comment",
+            images=photo_urls or None,
             temperature=0.6,
+            effort="medium",
         )
         return trim_copy(normalize_copy({"point_comment": raw}))["point_comment"]
 
@@ -222,7 +228,8 @@ def generate_point_comment(client, model: str, spec: Dict[str, Any],
     return retry if len(checks.check_point_comment({"point_comment": retry}, spec)) < len(issues) else point
 
 
-def generate_full(client, model: str, spec: Dict[str, Any], additional_request: str = "") -> Dict[str, Any]:
+def generate_full(client, model: str, spec: Dict[str, Any], additional_request: str = "",
+                  photo_urls: Optional[List[str]] = None) -> Dict[str, Any]:
     """본문 원고(자동 점검·다듬기 포함) + 포인트 코멘트. 포인트 코멘트가 실패해도 본문은 그대로 돌려준다.
 
     포인트 코멘트는 첫 원고의 소재설명을 받아, 본문 다듬기와 동시에 만든다(전체 시간 단축).
@@ -233,13 +240,15 @@ def generate_full(client, model: str, spec: Dict[str, Any], additional_request: 
 
     def start_point(draft: Dict[str, Any]) -> None:
         # 2026-12-04 MD: 원단컷은 상단 소재·소재설명을 충분히 반영 — 첫 원고의 소재설명을 넘긴다.
-        futures.append(pool.submit(generate_point_comment, client, model, spec, draft.get("material_desc_lines")))
+        futures.append(pool.submit(generate_point_comment, client, model, spec, draft.get("material_desc_lines"),
+                                   photo_urls))
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         copy = generate_reviewed(client, model, spec, additional_request, on_draft=start_point)
         try:
             copy["point_comment"] = (futures[0].result() if futures
-                                     else generate_point_comment(client, model, spec, copy.get("material_desc_lines")))
+                                     else generate_point_comment(client, model, spec, copy.get("material_desc_lines"),
+                                                                 photo_urls))
         except Exception:
             log.warning("포인트 코멘트 생성 실패", exc_info=True)
     return copy
@@ -329,7 +338,7 @@ def suggest_names(client, model: str, features: str) -> List[str]:
     names = []
     for name in result.get("names") or []:
         name = compact(name)
-        if name and name not in names:
+        if name and name not in names and len(name) <= 22:  # 미샵 베스트 상품명 길이(공백 포함 10~20자)
             names.append(name)
     return names[:20]
 

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from core import ai, checks  # noqa: E402
+from core import ai, checks, prompts  # noqa: E402
 from core.doc_reader import DocReadError, _hwp_records_text, read_document  # noqa: E402
 from core.exporter import result_to_hwp_bytes, safe_file_stem  # noqa: E402
 from core.templates import (  # noqa: E402
@@ -26,7 +26,7 @@ SPEC = dict(ai.empty_spec(), product_name="보송 라운드 니트", category="�
             measurements="F 어깨단면 40 / 가슴둘레 112 / 소매길이 58 / 총장 66")
 
 COPY_RAW = {
-    "material_desc_lines": ["부드러운 촉감입니다.", "은은한 광택이 있습니다.", "구김이 적은 편입니다."],
+    "material_desc_lines": ["텐셀45% 울 혼용의 부드러운 촉감입니다.", "은은한 광택이 있습니다.", "구김이 적은 편입니다."],
     "recommend_lines": ["출근룩 니트를 찾으시는 분", "울 텐셀 혼방의 은은한 광택을 원하는 분께", "구김 적은 니트를 중시하시는 분", "라운드 니트 하나로 코디를 끝내고 싶은 분."],
     "review_lines": ["품이 넉넉해 셔츠를 받쳐 입기 좋아요.", "엉덩이 윗선에서 끝나는 기장이에요.", "라운드넥이라 목선이 깔끔해 보여요.", "소매 끝이 손목을 살짝 덮어요."],
     "faqs": [{"q": "Q. 부해 보일까요?", "a": "A. 품이 넉넉하지만 어깨선이 정돈돼 부해 보이지 않는 편입니다."},
@@ -129,7 +129,7 @@ class VelvetFeedbackTests(unittest.TestCase):
         xml = zipfile.ZipFile(io.BytesIO(result_to_hwp_bytes(out))).read("word/document.xml").decode("utf-8")
         self.assertEqual(xml.count("<w:tbl>"), 1)
         self.assertEqual(xml.count("<w:tr"), 5)  # 컬러·사이즈·소재·소재설명·제조국
-        self.assertIn("부드러운 촉감입니다.", xml)
+        self.assertIn("텐셀45% 울 혼용의 부드러운 촉감입니다.", xml)
 
     def test_size_tip_variety(self):
         velvet = {"size_tips": {
@@ -181,6 +181,23 @@ class VelvetFeedbackTests(unittest.TestCase):
         raw["point_comment"] = {"headline": ["a"], "fabric_cut": good["fabric_cut"] + ["다섯째 줄도 남긴다"],
                                 "detail_cut": [], "appeal": [], "fit_length": []}
         self.assertEqual(len(ai.trim_copy(normalize_copy(raw))["point_comment"]["fabric_cut"]), 5)
+
+    def test_material_desc_and_point_photos_best50(self):
+        # 2026-12-08 MD: 소재설명·포인트 원고를 미샵 베스트50처럼 — 혼용률 %, 사진을 보고 쓰기.
+        spec = {"material": "울6+아크릴62+폴리에스터32"}
+        names_only = {"material_desc_lines": ["울, 아크릴, 폴리에스터 혼용 원사입니다.", "잔털감이 있습니다.", "포근합니다."]}
+        self.assertTrue(any("혼용률" in x for x in checks.check_material_desc(names_only, spec)))
+        best = {"material_desc_lines": ["아주 가볍고 포근한 감촉을 전하는 울6% 아크릴, 폴리에스터 혼용 원사입니다.",
+                                        "표면의 은은한 잔털감으로 깊이 있는 무드를 전합니다.", "맨살에 닿아도 까슬함이 없습니다."]}
+        self.assertEqual(checks.check_material_desc(best, spec), [])  # 주 섬유가 아니어도(울6%) 소재 칸 함량이면 통과
+        self.assertIn("REAL TIME BEST", prompts.NAME_SYSTEM)
+        point = {"headline": ["a", "b"], "fabric_cut": ["c", "텐셀 45% 원단", "e"], "detail_cut": ["d"], "appeal": ["e"]}
+        client = FakeClient(json.loads(json.dumps(COPY_RAW)), point)
+        ai.generate_full(client, "gpt-5", SPEC, "", ["data:image/png;base64,AAAA"])
+        point_call = next(c for c in client.calls if c["response_format"]["json_schema"]["name"] == "point_comment")
+        body_call = next(c for c in client.calls if c["response_format"]["json_schema"]["name"] == "detail_page_copy")
+        self.assertTrue(any(p.get("type") == "image_url" for p in point_call["messages"][1]["content"]))
+        self.assertIsInstance(body_call["messages"][1]["content"], str)  # 본문 원고는 그대로(사진 없이)
 
     def test_point_headline_options_and_fit_length(self):
         """2026-12-03 MD: 헤드라인 후킹 후보 여러 개, 길이·핏 포인트(상품에 따라), 원단·디테일·어필은 그대로."""

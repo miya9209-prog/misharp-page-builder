@@ -330,7 +330,9 @@ if st.button("원고 만들기" if SS.copy is None else "원고 처음부터 다
         if photos and not work_spec["visual_details"] and SS.visual_photo_ids != photo_ids:
             work_spec["visual_details"] = ai.read_visual_details(client, model(), photo_urls(photos[:MAX_PHOTOS]))
             SS.visual_photo_ids = photo_ids
-        return work_spec, ai.generate_full(client, model(), work_spec, additional)
+        # 2026-12-08 MD: 포인트 원고는 원본 사진을 함께 보고 쓴다(예전 Claude 작업 방식).
+        point_photos = photo_urls(photos[:MAX_PHOTOS]) if photos else None
+        return work_spec, ai.generate_full(client, model(), work_spec, additional, point_photos)
 
     result = run_ai("원고를 쓰고 자동 점검 후 다듬는 중입니다... (40초~1분 30초)", _generate)
     if result:

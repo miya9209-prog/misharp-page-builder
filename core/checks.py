@@ -425,24 +425,36 @@ def check_fabric_cut(point: Dict[str, Any], spec: Optional[Dict[str, Any]]) -> L
     if fibers and not any(re.search(FIBER_NAMES[f], text) for f in fibers):
         issues.append(f"포인트 코멘트 원단컷: 소재({', '.join(fibers)})가 드러나지 않습니다. "
                       "어떤 섬유인지와 소재 특징(결·촉감·두께감)을 풀어 써 주세요.")
-    # 2026-12-04 MD: '원단 설명에는 혼용율을 확실하게 어필해 주면 좋겠어'
-    ratios = [(name, int(num)) for name, num in re.findall(r"([가-힣A-Za-z]+)\s*(\d{1,3})(?!\d)", material)]
-    if ratios:
+    return issues + ratio_issues(lines, material, "포인트 코멘트 원단컷")
+
+
+def ratio_issues(lines: List[str], material: str, label: str) -> List[str]:
+    """2026-12-04 MD: '원단 설명에는 혼용율을 확실하게 어필해 주면 좋겠어'.
+    미샵 베스트50처럼 주 섬유든 고객이 반기는 섬유(울6% 등)든, 소재 칸의 함량 하나 이상을 %로 밝힌다."""
+    ratios = [(name, int(num)) for name, num in re.findall(r"([가-힣A-Za-z]+)\s*(\d{1,3})(?!\d)", material or "")]
+    if not ratios:
+        return []
+    issues = []
+    text = " ".join(lines)
+    used = [int(n) for n in re.findall(r"(\d{1,3})\s*%", text)]
+    allowed = {r for _, r in ratios}
+    if not any(n in allowed for n in used):
         main_name, main_ratio = max(ratios, key=lambda x: x[1])
-        used = [int(n) for n in re.findall(r"(\d{1,3})\s*%", text)]
-        if main_ratio not in used:
-            issues.append(f"포인트 코멘트 원단컷: 혼용률이 드러나지 않습니다. '{main_name} {main_ratio}%'처럼 주 섬유 함량을 밝혀 "
-                          "어필해 주세요.")
-        # 2026-12-04 MD: '면 84% 함량으로 기본이 안정적입니다 -> 문장이 이상함'
-        vague = [x for x in lines if re.search(r"\d\s*%", x) and FABRIC_VAGUE.search(x)]
-        if vague:
-            issues.append("포인트 코멘트 원단컷: 함량 줄이 막연합니다('기본', '안정적' 같은 말). 그 함량이 주는 촉감·질감·두께감으로 "
-                          "써 주세요(예: '면 84%라 손끝에 닿는 느낌이 부드럽습니다.') — " + " | ".join(vague))
-        wrong = sorted({n for n in used if n not in {r for _, r in ratios}})
-        if wrong:
-            issues.append(f"포인트 코멘트 원단컷: 소재 칸에 없는 함량입니다({', '.join(f'{n}%' for n in wrong)}). "
-                          "소재 칸 숫자 그대로 써 주세요.")
+        issues.append(f"{label}: 혼용률이 드러나지 않습니다. '{main_name} {main_ratio}%'처럼 함량을 밝혀 어필해 주세요.")
+    # 2026-12-04 MD: '면 84% 함량으로 기본이 안정적입니다 -> 문장이 이상함'
+    vague = [x for x in lines if re.search(r"\d\s*%", x) and FABRIC_VAGUE.search(x)]
+    if vague:
+        issues.append(f"{label}: 함량 문장이 막연합니다('기본', '안정적' 같은 말). 그 함량이 주는 촉감·질감·두께감으로 "
+                      "써 주세요(예: '면 84%라 손끝에 닿는 느낌이 부드럽습니다.') — " + " | ".join(vague))
+    wrong = sorted({n for n in used if n not in allowed})
+    if wrong:
+        issues.append(f"{label}: 소재 칸에 없는 함량입니다({', '.join(f'{n}%' for n in wrong)}). 소재 칸 숫자 그대로 써 주세요.")
     return issues
+
+
+def check_material_desc(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
+    """2026-12-08 MD: 소재설명을 미샵 베스트50처럼 상세하게 — 혼용률 %가 빠지면 다시 쓰기."""
+    return ratio_issues(copy.get("material_desc_lines") or [], (spec or {}).get("material", ""), "소재설명")
 
 
 def check_point_comment(copy: Dict[str, Any], spec: Optional[Dict[str, Any]] = None) -> List[str]:
@@ -526,7 +538,7 @@ def check_odd_words(copy: Dict[str, Any]) -> List[str]:
 # (다듬기가 많을수록 문장이 부자연스러워졌다 — 2026-12-02 5차 점검).
 def auto_fix_issues(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     return (check_counts(copy) + check_measurements(copy, spec) + check_claims(copy, spec)
-            + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec)
+            + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec) + check_material_desc(copy, spec)
             + check_conversational_cm(copy) + check_faq_logic(copy, spec)
             + check_size_tip_variety(copy) + check_recommend_tail(copy) + check_odd_words(copy)
             + check_unfinished_sentences(copy))
@@ -534,7 +546,7 @@ def auto_fix_issues(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
 
 def review_copy(copy: Dict[str, Any], spec: Dict[str, Any]) -> List[str]:
     return (check_counts(copy) + check_measurements(copy, spec) + check_colors(copy, spec) + check_claims(copy, spec)
-            + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec)
+            + check_recommend(copy, spec) + check_size_tips(copy) + check_style(copy) + check_material_naming(copy, spec) + check_material_desc(copy, spec)
             + check_conversational_cm(copy) + check_faq_logic(copy, spec) + check_duplicate_sentences(copy)
             + check_size_tip_variety(copy) + check_recommend_tail(copy) + check_odd_words(copy) + check_point_comment(copy, spec)
             + check_unfinished_sentences(copy)
